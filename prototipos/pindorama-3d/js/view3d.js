@@ -462,6 +462,8 @@ class View3D extends PD.View {
     this._updateFigures();
     const t1 = performance.now();
     this._renderGl(false);
+    // (o aparelho falhou no meio deste desenho — o shader não compilou: este quadro já sai do 2.5D, sem boneco vazio)
+    if (this.broken) return super._draw();
     const t2 = performance.now();
     this._overPainted = true;
     try {
@@ -509,6 +511,11 @@ class View3D extends PD.View {
     this._updateFigures();
     const t1 = performance.now();
     this._renderGl(true);
+    if (this.broken) {
+      // (falhou no meio do desenho: a câmera já voltou para a de sempre; refaz o enquadramento e o quadro sai do 2.5D)
+      cam.follow(cam.target);
+      return super._draw();
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.glCanvas, 0, 0, this.canvas.width, this.canvas.height);
     const t2 = performance.now();

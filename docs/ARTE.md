@@ -43,14 +43,17 @@
 - **Custo medido aqui (computador sem placa de vídeo: só vale como proporção):** montar o Birim ~0,1 ms parado e
   ~3 ms andando (o pintor ~1 ms, o encaixe ~2 ms). O desenho 3D daqui não vale para o celular: medir lá (Parada 2).
 - **Teste:** `tests/teste3d-camera.test.ts` (câmera e encaixe), `tests/teste3d-ligar.test.ts` (a chave `?3d`/`#3d`
-  em maiúscula ou minúscula e a escolha guardada) e `tests/teste3d-encaixe.test.ts` (só AVISA, sem travar o check, se
+  em maiúscula ou minúscula e a escolha guardada), `tests/teste3d-rosto.test.ts` (os olhos e as sobrancelhas do Birim
+  3D na frente da pele, com o modelo de verdade) e `tests/teste3d-encaixe.test.ts` (só AVISA, sem travar o check, se
   sumir do 2.5D ou do motor algo que o 3D usa: métodos da view, o `prepare`, o boné do Birim, as contas da câmera, a
   ligação no `engine.ts`).
 - **Revisão antes da main (18/12):** o jogo sem `#3d` ficou igual (conferido no código e no navegador: nem baixa o
   3D). Corrigido no 3D: as teclas `[` `]` `\` pelo que está escrito na tecla (no ABNT2 do dono estavam trocadas); o
   3D baixa junto com o mapa (antes o jogo trocava de mapa e esperava o 3D com a tela velha); o construtor que falha
   desfaz o que montou; quem está fora da tela não é montado (como no 2.5D); a sombra do boneco é solta; um desenho que
-  não compila no aparelho volta para o 2.5D.
+  não compila no aparelho volta para o 2.5D (já no mesmo quadro). A segunda revisão achou os olhos e as sobrancelhas
+  do 3D enterrados dentro da cabeça (o raio que acha a pele do rosto não via a camada dos bonecos): corrigido, com
+  teste, e conferido em fotos de perto de todos os lados. A foto girando mandada ao dono em 18/12 era de antes.
 - **Conferir no jogo:** como em 26/11 (servidor de teste na porta 3100), entrando com `/?3d`; `PD.view3d` é a view 3D
   (`turn(1)`, `setMode(false)` mostra o 2.5D, `figures`, `timing`); pose de puxar o arco sem atirar (a Toca é lugar
   seguro de dia): `PD.view3d.action(PD.view3d.followId, 'sling-pull', 25)`. De noite, na toca, a Cuca derruba o herói

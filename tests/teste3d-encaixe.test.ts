@@ -4,10 +4,14 @@
 // Este teste só AVISA: fica "pulado", com a lista do que sumiu, sem travar o `npm run check` das outras frentes. Achou o
 // aviso? PEDIDO PARA [arte].
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const read = (file: string): string => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+/** O texto do arquivo; se ele sumiu (renomeado, dividido), vazio: tudo dele entra no aviso, sem travar o teste. */
+const read = (file: string): string => {
+  const url = new URL(`../${file}`, import.meta.url);
+  return existsSync(url) ? readFileSync(url, 'utf8') : '';
+};
 
 /** O que o 3D usa de cada arquivo (o começo da linha de cada método, como está escrito lá). */
 const NEEDS: Record<string, string[]> = {

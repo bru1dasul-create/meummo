@@ -29,5 +29,6 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
 - `tests/teste3d-camera.test.ts`: a câmera 3D cai no mesmo pixel da do 2.5D (girada ou não), o clique girado volta ao
   mesmo ponto, o encaixe das peças e o casco fechado.
 - `tests/teste3d-ligar.test.ts`: a chave no endereço (`?3d`, `#3D`, `?3d#fps`...) e a escolha guardada no navegador.
+- `tests/teste3d-rosto.test.ts`: os olhos e as sobrancelhas do Birim 3D ficam na frente da pele (o modelo de verdade).
 - `tests/teste3d-encaixe.test.ts`: só avisa (fica "pulado" com a lista) se sumir do 2.5D, ou da ligação no
   `engine.ts`, algo que o 3D usa.

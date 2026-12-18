@@ -23,9 +23,15 @@ export class Figure3D {
   update(parts: Part[]): void;
   dispose(): void;
 }
+export function skinY(model: { HEAD: { spheres?: { p: number[]; r: number; apart?: boolean }[] } }, x: number, z: number): number;
 export class HeadExtras3D {
   constructor(light: THREE.Vector3, birim: unknown);
   group: THREE.Group;
+  /** Onde os olhos e as sobrancelhas encostam no rosto (unidades da cabeça); null até o raio achar o casco. */
+  faceY: { eye: number; brow: number } | null;
+  whites: THREE.Mesh[];
+  irises: THREE.Mesh[];
+  brows: THREE.Mesh[];
   setInkWidth(cm: number): void;
   update(head: unknown, headMesh: THREE.Mesh | null, model: unknown, look?: { blink?: number; gazeX?: number; gazeY?: number }): void;
   dispose(): void;

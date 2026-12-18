@@ -375,6 +375,17 @@ const IRIS = { base: '#2a1a12', shade: '#140c08', light: '#4b3022' };
 const BROW = { base: '#2a1d17', shade: '#160f0b', light: '#3d2a20' };
 const FRAME = { base: '#1b1412', shade: '#0d0908', light: '#3a2c26' };
 
+/** A frente da pele (y, unidades da cabeça) no ponto (x, z): a mais de fora entre as esferas da cabeça (sem as à parte). */
+export function skinY(MDL, x, z) {
+  let best = -Infinity;
+  for (const s of MDL.HEAD.spheres || []) {
+    if (s.apart) continue;
+    const q = s.r * s.r - (x - s.p[0]) ** 2 - (z - s.p[2]) ** 2;
+    if (q > 0) best = Math.max(best, s.p[1] + Math.sqrt(q));
+  }
+  return Number.isFinite(best) ? best : 13.5;
+}
+
 /**
  * O que no 2.5D é pintura e não bola: a copa do boné (o elipsoide da casca cortado pela barra inclinada, CAP do
  * birim.js), as lentes laranja deitadas na copa, os olhos e as sobrancelhas assentados na superfície do rosto. Cada peça
@@ -454,16 +465,21 @@ export class HeadExtras3D {
     if (!this.faceY && headMesh) {
       headMesh.updateMatrixWorld(true);
       const ray = new THREE.Raycaster();
+      // (o casco fica na camada dos bonecos, e o raio só acerta o que está na camada dele: sem isto ele nunca batia e os
+      // olhos ficavam enterrados dentro da cabeça)
+      ray.layers.set(FIG_LAYER);
       const hitY = (x, z) => {
         ray.set(P(x, 30, z), F.clone().negate());
         const h = ray.intersectObject(headMesh, false)[0];
-        if (!h) return 9;
         // a distância do ponto de partida até a batida, em unidades da cabeça
-        return 30 - h.distance / hs;
+        return h ? 30 - h.distance / hs : null;
       };
-      this.faceY = { eye: hitY(E.x, E.z), brow: hitY(E.x * 1.02, E.z + 3.4) };
+      const eye = hitY(E.x, E.z), brow = hitY(E.x * 1.02, E.z + 3.4);
+      // (sem batida, não guarda: tenta de novo no próximo quadro)
+      if (eye !== null && brow !== null) this.faceY = { eye, brow };
     }
-    const fy = this.faceY || { eye: 9, brow: 9 };
+    // (até achar: a pele das esferas da cabeça, a mesma conta do rosto do 2.5D — birim.js, faceY)
+    const fy = this.faceY || { eye: skinY(MDL, E.x, E.z), brow: skinY(MDL, E.x * 1.02, E.z + 3.4) };
     // o piscar fecha o olho para o meio (como no 2.5D: a amêndoa baixa até 8% da altura e a íris some antes de fechar)
     const blink = Math.min(1, Math.max(0, look.blink || 0));
     const open = 1 - blink * 0.92;
