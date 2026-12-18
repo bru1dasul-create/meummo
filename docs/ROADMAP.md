@@ -1487,6 +1487,20 @@ noite e dia (lendas da noite), montarias, casas de jogadores.
 - **Arte definitiva:** hoje é arte provisória desenhada por código
 - **Godot e 3D isométrico** (documento do ChatGPT, 10/11): recomendação da [estrutura] — agora não; primeiro o jogo
   gostoso de andar e com gente jogando. Se ainda quiser 3D depois, um teste pequeno e com prazo antes de decidir
+  - **Teste 3D da Toca da Cuca — aprovado pelo dono em 17/12** ("pode seguir, a arte faz tudo"), depois da prévia do
+    Birim 3D (11/12). A Toca com o mesmo Birim e a mesma câmera, em 3D, ligada só com `#3d` na caverna; fora disso o
+    jogo é o de sempre. Biblioteca `three@0.187.0` (grátis, MIT). Escopo: 3 paradas, cada uma com uma pergunta de sim
+    ou não; empate fica o 2.5D. Pasta `prototipos/pindorama-3d/`, da [arte] (exceção anotada: a Toca também, e a
+    ligação no `engine.ts`).
+    - [x] **[arte]** Etapa 1: o Birim 3D no jogo (o mesmo esqueleto e as mesmas animações), na Toca em blocos, com a
+      câmera girando (o dono, 17/12: "Incluir câmera girando"). Entregue em 18/12: na câmera de sempre, o Birim 3D na
+      Toca pintada do 2.5D; girando, a Toca em blocos (detalhes no `ARTE.md`, "Teste 3D, etapa 1").
+      **Parada 1:** "o Birim 3D, mesmo simplificado, é claramente mais bonito que o 2.5D?" — esperando o dono.
+    - [ ] **[arte]** Etapa 2: a Toca de pedra e luz (o fogo com sombra, o escuro e a neblina com a regra do 2.5D); com
+      a câmera girando, a pedra na frente do herói fica transparente (na etapa 1, o vulto dele aparece através dela).
+      **Parada 2:** "a Toca 3D é claramente mais bonita E roda a 30+ quadros por segundo, não menos que o 2.5D, no
+      celular do dono?" (o dono mede o 2.5D antes: `http://<IP do PC>:5173/?fps`, na luta de noite com a Cuca)
+    - [ ] **[arte]** Etapa 3: a Cuca em 3D (ou "em cartaz", a escolha do dono na parada 2) e a página de comparação
 - **Mundo:** São Paulo atual com o folclore (documento do ChatGPT) ou a Selva de Pedra (os 5 mapas de hoje)? A Praça
   da Sé como primeiro mapa ou como zona futura (no `DESIGN.md` ela já é o fim de jogo)?
 - ~~Qual personagem fica~~: decidido — o dono escolheu o personagem em camadas da [arte] (com animações de ataque,

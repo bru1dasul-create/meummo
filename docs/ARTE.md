@@ -4,7 +4,51 @@
 > num chat novo. Leia junto: `CLAUDE.md` (regras e divisão do trabalho), `docs/ROADMAP.md` (tarefas com a etiqueta
 > **[arte]**) e `docs/ARQUITETURA.md` (seção "Personagem em camadas").
 
-## AGORA (26/11) — LEIA PRIMEIRO: onde estamos e o que vem
+## AGORA (18/12) — LEIA PRIMEIRO: onde estamos e o que vem
+- **Teste 3D da Toca, etapa 1 entregue (18/12), esperando a resposta da Parada 1** do dono: "o Birim 3D, mesmo
+  simplificado, é claramente mais bonito que o 2.5D?". Detalhes em "Teste 3D, etapa 1" logo abaixo. Se ele disser
+  sim, a etapa 2 é a Toca de pedra e luz (e a pedra na frente do herói fica transparente quando a câmera gira); se
+  disser não, o teste para e fica o 2.5D (empate também fica o 2.5D).
+- **Esperando o dono:** medir o 2.5D no celular dele (`http://<IP do PC>:5173/?fps`, na luta de noite com a Cuca),
+  para a Parada 2 ter com o que comparar. No 3D, `?3d&fps` mostra no selo quanto cada parte custa.
+- **Desde 17/12 é da [arte] (escolha do dono, "a arte faz tudo"):** a pasta `prototipos/pindorama-3d/`,
+  `src/client/novo/arte3d.ts`, `teste3d.ts` e a ligação do `#3d` no `engine.ts` (só no `enter()` e no `createView`).
+- **O resto como em 26/11** (seção "Antes (26/11)" abaixo): a Cuca inteira na main; ideias esperando o "pode".
+
+## Teste 3D, etapa 1 (17 e 18/12; o dono: "pode seguir, a arte faz tudo" e "Incluir câmera girando")
+- **Ligar:** `?3d` (ou `#3d`) no endereço; fica guardado no navegador (`meummo.teste3d`) até `?2d`. Só na Caverna
+  Sagrada (`TEST_3D_MAP` em `teste3d.ts`) e só com WebGL 2; sem isso, ou com erro, o jogo é o de sempre (o 3D é um
+  pedaço separado, `arte3d`, baixado só quando ligado: ~143 KB comprimido). Conferido: com `?2d` nem baixa o Three.js.
+- **Como funciona:** `PD.View3D` (`prototipos/pindorama-3d/js/view3d.js`) herda a view do 2.5D e só troca a pintura.
+  O boneco 3D sai do mesmo pintor do 2.5D: o `prepare` dá as peças do quadro (bolas com centro em 3D) e cada peça vira
+  um casco 3D (`figura3d.js`: casco das esferas, sombreado em 3 tons como o 2.5D e o traço de fora por uma casca
+  invertida). A cada quadro o casco só é encaixado (giro + posição, `rigidFit`); refeito quando a forma muda. Parado,
+  não refaz nada. O boné, os óculos, os olhos (piscando e olhando) e as sobrancelhas são peças à parte (`HeadExtras3D`),
+  porque no 2.5D são pintura.
+- **Dois jeitos de desenhar:** na câmera de sempre, a Toca é a pintura do 2.5D e cada boneco 3D é copiado no lugar do
+  desenho dele, na mesma ordem de pintura (atrás do caldeirão fica atrás dele): só o Birim muda, a comparação justa da
+  Parada 1. Girando (botões ↺ ↻ do selo "Teste 3D" ou as teclas [ e ]; ⟲ ou \ volta), tudo em 3D com a Toca em blocos
+  (chão com a cor e as pedrinhas do 2.5D, pedras de 8 lados, caixas de 1 m nas colisões) e, por cima, o que o 2.5D
+  pinta solto: bichos, NPCs, escuro, nomes, balões. Quem fica atrás de um bloco aparece como um vulto escuro.
+- **A câmera** é a do 2.5D (projeção igual, pixel por pixel: `camera3d.js` e o teste `teste3d-camera`); girar troca as
+  contas da própria câmera do 2.5D (`installYaw`), então clicar para andar, as teclas, a barra de vida, os nomes e a
+  pintura dos bichos acompanham o giro.
+- **Fotos (18/12):** de perto e no zoom do jogo, de dia e de noite, com o arco nas costas e puxando, girando de 45 em
+  45°, PC e celular. O 2.5D ainda ganha nos detalhes pintados (tatuagens, o cordão com a coroa, a coroa e os bolsos da
+  bermuda, as tiras do chinelo, as linhas do peito e da barriga); o 3D ganha no volume e em poder girar.
+- **Falta (se a Parada 1 for sim):** os detalhes pintados como "adesivos" no corpo 3D; a pedra na frente do herói
+  ficar transparente (hoje, o vulto); a Cuca e os bichos ainda são a pintura do 2.5D por cima (girando, a Cuca pode
+  aparecer em cima de um bloco: etapa 3); a câmera da conversa não gira; sem a fumaça de virar e o gavião girando.
+- **Custo medido aqui (computador sem placa de vídeo: só vale como proporção):** montar o Birim ~0,1 ms parado e
+  ~3 ms andando (o pintor ~1 ms, o encaixe ~2 ms). O desenho 3D daqui não vale para o celular: medir lá (Parada 2).
+- **Teste:** `tests/teste3d-camera.test.ts` (câmera e encaixe) e `tests/teste3d-encaixe.test.ts` (só AVISA, sem travar
+  o check, se sumir do 2.5D algo que o 3D usa: métodos da view, o `prepare`, o boné do Birim, as contas da câmera).
+- **Conferir no jogo:** como em 26/11 (servidor de teste na porta 3100), entrando com `/?3d`; `PD.view3d` é a view 3D
+  (`turn(1)`, `setMode(false)` mostra o 2.5D, `figures`, `timing`); pose de puxar o arco sem atirar (a Toca é lugar
+  seguro de dia): `PD.view3d.action(PD.view3d.followId, 'sling-pull', 25)`. De noite, na toca, a Cuca derruba o herói
+  (vai para 30, 48): fotos de noite longe dela.
+
+## Antes (26/11): onde estávamos
 - **Na main:** a Cuca inteira (a bruxa de dia mexendo o caldeirão; a chefe de noite com o caldo, a poça, a cantiga e o
   Zzz; a caída que fica até amanhecer, o levantar na colher e o acordar confusa; a fumaça de virar; a chefe 1,35× maior
   que a bruxa; a poça que seca na hora; a barra de vida da chefe acima do nome, da [estrutura]); e, em 26/11, a bruxa

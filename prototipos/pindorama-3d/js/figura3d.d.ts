@@ -1,0 +1,32 @@
+// Tipos do figura3d.js (o teste 3D é JavaScript, como o protótipo; isto é só para os testes em TypeScript).
+import type * as THREE from 'three';
+
+export type GamePoint = { x: number; y: number; z: number };
+export type Ball = { c: THREE.Vector3; r: number };
+export type Paint = { base: string; shade?: string; light?: string };
+export type Part = { key: string; balls: Ball[]; mat: Paint };
+
+export function toThree(p: GamePoint): THREE.Vector3;
+export const FIG_LAYER: number;
+export function hullGeometry(balls: Ball[]): THREE.BufferGeometry | null;
+export function lightOf(cam: { light: GamePoint }): THREE.Vector3;
+export function toonMaterial(light: THREE.Vector3, mat: Paint, opts?: Record<string, unknown>): THREE.ShaderMaterial;
+export function setToonColors(m: THREE.ShaderMaterial, mat: Paint): void;
+export function inkMaterial(light: THREE.Vector3, opts?: Record<string, unknown>): THREE.ShaderMaterial;
+export function rigidFit(a: THREE.Vector3[], b: THREE.Vector3[]): { q: THREE.Quaternion; t: THREE.Vector3; err: number };
+export class Figure3D {
+  constructor(light: THREE.Vector3);
+  group: THREE.Group;
+  rebuilds: number;
+  pieces: Map<string, { mesh: THREE.Mesh; inkMesh: THREE.Mesh; ref: THREE.Vector3[]; radii: number[] }>;
+  setInkWidth(cm: number): void;
+  update(parts: Part[]): void;
+  dispose(): void;
+}
+export class HeadExtras3D {
+  constructor(light: THREE.Vector3, birim: unknown);
+  group: THREE.Group;
+  setInkWidth(cm: number): void;
+  update(head: unknown, headMesh: THREE.Mesh | null, model: unknown, look?: { blink?: number; gazeX?: number; gazeY?: number }): void;
+  dispose(): void;
+}

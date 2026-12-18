@@ -39,6 +39,7 @@ import './arte'; // o desenho de verdade (PD.View), da [arte], quando estiver pr
 import { aimedRange, angleDiff, chargedRange, chargeFraction, hasShotPath, shotProfile, shotSpread, type ShotProfile, type ShotStance } from '../../shared/combat';
 import { defaultCombatRules, type CombatRules } from '../../shared/combatRules';
 import { ATTRIBUTE_IDS, dexterityShot, noAttributes, spiritCooldownFactor, spiritDamageFactor, strengthFactor, type Attributes } from '../../shared/attributes';
+import { load3d, TEST_3D_MAP, wants3d } from './teste3d';
 import { aimAngle, BODY_HEIGHT, CombatLayer, distanceToSegment, shotOriginOfFeet, throwZ, type DebugShape } from './combat';
 import { GmPanel } from './gm';
 import { GuardButton } from './guard';
@@ -167,9 +168,18 @@ async function loadMap(id: string): Promise<TiledMap> {
  * O desenho: o da [arte] (PD.View, quando estiver carregado) ou o provisório. `?novo&provisorio` força o provisório,
  * que mostra as caixas de colisão do mapa (bom para conferir onde o pé bate).
  */
-function createView(container: HTMLElement, map: TiledMap): WorldView {
-  const pd = (window as unknown as { PD?: { View?: new (container: HTMLElement, map: TiledMap) => WorldView } }).PD;
+function createView(container: HTMLElement, map: TiledMap, use3d = false): WorldView {
+  type ViewClass = new (container: HTMLElement, map: TiledMap) => WorldView;
+  const pd = (window as unknown as { PD?: { View?: ViewClass; View3D?: ViewClass } }).PD;
   const forceProvisional = new URLSearchParams(location.search).has('provisorio');
+  // o teste 3D (teste3d.ts, da [arte]): se não abrir, fica o 2.5D
+  if (use3d && pd?.View3D && !forceProvisional) {
+    try {
+      return new pd.View3D(container, map);
+    } catch (error) {
+      console.error('o desenho 3D não abriu; fica o 2.5D', error);
+    }
+  }
   return pd?.View && !forceProvisional ? new pd.View(container, map) : new ProvisionalView(container, map);
 }
 
@@ -634,8 +644,11 @@ class NewWorld implements NewWorldGame {
     this.steps.reset();
     // o mapa da tecla M e o mini mapa (só nos mapas do formato novo), com o que já foi explorado
     this.mapPicture = this.map.metric ? new MapPicture(json, msg.map, msg.explored) : null;
+    // o teste 3D: só na caverna, com #3d (o desenho 3D chega sob demanda, com as mensagens ainda seguradas)
+    const use3d = msg.map === TEST_3D_MAP && wants3d() && (await load3d());
+    if (this.destroyed) return;
     this.view?.destroy();
-    this.view = createView(this.container, json);
+    this.view = createView(this.container, json, use3d);
     const rain = msg.t === 'welcome' ? msg.rain ?? 0 : this.rainStrength;
     if (msg.t === 'welcome') this.rainSurface.wetness = rain;
     this.applyRain(rain);
