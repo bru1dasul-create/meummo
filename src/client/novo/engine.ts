@@ -637,16 +637,18 @@ class NewWorld implements NewWorldGame {
   /** Entra num mapa (no começo ou trocando de mapa). */
   async enter(msg: WelcomeMsg | ZoneMsg, arrived: boolean): Promise<void> {
     this.conn.hold(); // as mensagens esperam o mapa carregar
+    // o teste 3D (teste3d.ts, da [arte]): só na caverna e com #3d; o desenho 3D baixa junto com o mapa
+    const loading3d = msg.map === TEST_3D_MAP && wants3d() ? load3d() : null;
     const json = await loadMap(msg.map);
+    if (this.destroyed) return;
+    // (o jogo só troca de mapa com os dois prontos; sem o #3d não espera nada a mais)
+    const use3d = loading3d !== null && (await loading3d);
     if (this.destroyed) return;
     this.map = GameMap.fromTiled(json, msg.map);
     this.ground = this.map.metric ? new GroundMap(json) : null; // o chão de cada lugar (o som dos passos)
     this.steps.reset();
     // o mapa da tecla M e o mini mapa (só nos mapas do formato novo), com o que já foi explorado
     this.mapPicture = this.map.metric ? new MapPicture(json, msg.map, msg.explored) : null;
-    // o teste 3D: só na caverna, com #3d (o desenho 3D chega sob demanda, com as mensagens ainda seguradas)
-    const use3d = msg.map === TEST_3D_MAP && wants3d() && (await load3d());
-    if (this.destroyed) return;
     this.view?.destroy();
     this.view = createView(this.container, json, use3d);
     const rain = msg.t === 'welcome' ? msg.rain ?? 0 : this.rainStrength;

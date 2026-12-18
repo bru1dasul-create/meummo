@@ -8,8 +8,8 @@
 //   - girando a câmera: tudo em 3D, com a Toca ainda em blocos (a Toca de verdade em 3D é a etapa 2). Por cima, como no
 //     2.5D: os bichos e os NPCs (ainda pintados pelo 2.5D), o escuro, a chuva, os nomes e os balões.
 // A câmera é a mesma do 2.5D (camera3d.js), e dá para girar em volta do herói (os botões do selo "Teste 3D" ou as
-// teclas [ e ]). Botão "2.5D" mostra o desenho de sempre no mesmo lugar, para comparar. Se o 3D der erro ou perder a tela
-// (celular trocando de app), volta sozinho para o 2.5D.
+// teclas [ e ]). Botão "2.5D" mostra o desenho de sempre no mesmo lugar, para comparar. Se o 3D não abrir, der erro, não
+// compilar no aparelho ou perder a tela (celular trocando de app), volta sozinho para o 2.5D.
 import * as THREE from 'three';
 import { FIG_LAYER, Figure3D, HeadExtras3D, lightOf, toThree, toonMaterial } from './figura3d.js';
 import { installYaw, nearestAngle, syncCamera } from './camera3d.js';
@@ -192,6 +192,19 @@ function caveFloorTexture() {
 class View3D extends PD.View {
   constructor(container, tmj, opts = {}) {
     super(container, tmj, opts);
+    try {
+      this._setup3d();
+    } catch (error) {
+      // não abriu (o navegador recusou a tela WebGL, por exemplo): desfaz a parte 3D e também a view do 2.5D que o
+      // super() já montou (a tela dela e o ResizeObserver); o motor abre o 2.5D de sempre no lugar (createView, engine.ts)
+      this._dispose3d();
+      super.destroy();
+      throw error;
+    }
+  }
+
+  /** A parte 3D da view: a câmera que gira, a tela WebGL, o palco, o selo e as teclas. */
+  _setup3d() {
     installYaw(this.cam);
     this.yawGoal = 0;
     this.mode3d = true;
@@ -205,6 +218,11 @@ class View3D extends PD.View {
     this.gl = new THREE.WebGLRenderer({ canvas: this.glCanvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     this.gl.localClippingEnabled = true;
+    // um desenho que não compila neste aparelho (a placa de vídeo do celular): volta para o 2.5D (sem isto o boneco sumia)
+    this.gl.debug.onShaderError = (gl, program, vs, fs) => {
+      const log = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].filter(Boolean).join('\n');
+      this._fail('o desenho 3D não compilou neste aparelho', log);
+    };
     this.clearColor = new THREE.Color(this.background || '#16241a');
     this.dpr3 = 1;
     this._onLost = (e) => {
@@ -225,9 +243,11 @@ class View3D extends PD.View {
     this._onKey = (e) => {
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      if (e.code === 'BracketLeft') this.turn(-1);
-      else if (e.code === 'BracketRight') this.turn(1);
-      else if (e.code === 'Backslash') this.turn(0);
+      // pelo que está escrito na tecla (e.key), não pela posição dela (e.code): no teclado ABNT2 o [, o ] e o \ ficam em
+      // outras posições que no americano (keys.ts)
+      if (e.key === '[') this.turn(-1);
+      else if (e.key === ']') this.turn(1);
+      else if (e.key === '\\') this.turn(0);
     };
     window.addEventListener('keydown', this._onKey);
     PD.view3d = this;
@@ -324,6 +344,8 @@ class View3D extends PD.View {
     }
     this.modeBtn.textContent = this.mode3d ? '2.5D' : '3D';
     this.badgeLabel.textContent = this.broken ? 'Teste 3D (erro: 2.5D)' : this.mode3d ? 'Teste 3D' : 'Teste 3D: vendo o 2.5D';
+    // (com erro, os botões não fazem mais nada: o selo fica só com o aviso)
+    if (this.broken) for (const b of this.badge.querySelectorAll('button')) b.style.display = 'none';
   }
 
   _fail(why, error) {
@@ -519,6 +541,8 @@ class View3D extends PD.View {
     T.bonecos += (t1 - t0 - T.bonecos) * k;
     T.desenho3d += (t2 - t1 - T.desenho3d) * k;
     T.porCima += (t3 - t2 - T.porCima) * k;
+    // (com erro, ou vendo o 2.5D para comparar, o selo já diz o que vale: o erro pode chegar no meio deste quadro)
+    if (this.broken || !this.mode3d) return;
     const label = this._flat() ? 'Teste 3D' : 'Teste 3D · Toca em blocos';
     if (this.showTiming && (this._timingShown || 0) + 500 < t3) {
       this._timingShown = t3;
@@ -531,10 +555,21 @@ class View3D extends PD.View {
     const zoom = this.cam.zoom;
     const inkW = (Math.min(3.6, Math.max(1.6, 1.2 * zoom)) / zoom) * 0.55;
     const live = new Set();
+    // quem está fora da tela não é montado (o 2.5D também não pinta quem está fora: 22/11): o boneco some e é refeito
+    // quando volta. A mesma caixa e a mesma folga do corte do 2.5D, então os dois concordam
+    const seen = this._onScreen();
     for (const a of this.actors.values()) {
       if (a.creature || !a.rig || !a.ch) continue;
       live.add(a.id);
       let f = this.figures.get(a.id);
+      if (a.renderer && !seen(a.renderer.bounds(a.rig))) {
+        if (f) {
+          f.group.visible = false;
+          f.box = null;
+          f.sig = null;
+        }
+        continue;
+      }
       if (!f) {
         const R = new PD.CharacterRenderer(this.cam);
         R.__capturing = true;
@@ -549,6 +584,7 @@ class View3D extends PD.View {
         f = { R, fig, head, shadow, group, ctx: fakeCtx() };
         this.figures.set(a.id, f);
       }
+      f.group.visible = true;
       const ch = a.ch;
       f.shadow.position.set(ch.pos.x, 0.4 + (ch.groundZ || 0), ch.pos.y);
       const app = a.appearance || (PD.classes.playerAppearance || PD.classes.appearanceOf)(ch);
@@ -582,31 +618,50 @@ class View3D extends PD.View {
     }
     for (const [id, f] of this.figures) {
       if (live.has(id)) continue;
-      this.scene.remove(f.group);
-      f.fig.dispose();
-      f.head.dispose();
+      this._disposeFigure(f);
       this.figures.delete(id);
     }
   }
 
+  /** Solta um boneco: o corpo, a cabeça e a sombra. */
+  _disposeFigure(f) {
+    if (f.group.parent) f.group.parent.remove(f.group);
+    f.fig.dispose();
+    f.head.dispose();
+    f.shadow.geometry.dispose();
+    f.shadow.material.dispose();
+  }
+
+  /**
+   * Solta a parte 3D: o selo, as teclas, os bonecos, o palco e a tela WebGL. Também serve pela metade (o construtor que
+   * falhou), por isso confere o que já existe.
+   */
+  _dispose3d() {
+    if (this._onKey) window.removeEventListener('keydown', this._onKey);
+    if (this.badge) this.badge.remove();
+    if (this.figures) {
+      for (const f of this.figures.values()) this._disposeFigure(f);
+      this.figures.clear();
+    }
+    if (this.scene) {
+      this.scene.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material && o.material.map) o.material.map.dispose(); // (a textura do chão)
+        if (o.material && o.material.dispose) o.material.dispose();
+      });
+    }
+    if (this.ghostMat) this.ghostMat.dispose();
+    if (this.glCanvas && this._onLost) this.glCanvas.removeEventListener('webglcontextlost', this._onLost);
+    if (this.gl) {
+      this.gl.dispose();
+      this.gl.forceContextLoss();
+    }
+    if (PD.view3d === this) PD.view3d = null;
+  }
+
   destroy() {
     super.destroy();
-    window.removeEventListener('keydown', this._onKey);
-    if (this.badge && this.badge.parentNode) this.badge.parentNode.removeChild(this.badge);
-    for (const f of this.figures.values()) {
-      f.fig.dispose();
-      f.head.dispose();
-    }
-    this.figures.clear();
-    this.scene.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material && o.material.dispose) o.material.dispose();
-    });
-    this.ghostMat.dispose();
-    this.glCanvas.removeEventListener('webglcontextlost', this._onLost);
-    this.gl.dispose();
-    this.gl.forceContextLoss();
-    if (PD.view3d === this) PD.view3d = null;
+    this._dispose3d();
   }
 }
 

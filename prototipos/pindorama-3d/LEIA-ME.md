@@ -5,10 +5,14 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
 "Teste 3D da Toca da Cuca"); empate fica o 2.5D. Fora do teste, o jogo é o de sempre.
 
 ## Ligar e desligar
-- `http://localhost:3000/?3d` (ou `#3d`): liga o teste neste navegador (fica guardado); `?2d` (ou `#2d`) desliga.
-- Só vale na Caverna Sagrada e com WebGL 2. Com erro, o teste volta sozinho para o 2.5D (o selo avisa).
+- `http://localhost:5173/?3d` (ou `#3d`, em maiúscula ou minúscula): liga o teste neste navegador (fica guardado);
+  `?2d` (ou `#2d`) desliga.
+- Só vale na Caverna Sagrada e com WebGL 2. Se o 3D não abrir, o jogo abre no 2.5D de sempre (sem o selo); se der erro
+  depois de aberto (ou o desenho não compilar no aparelho, ou a tela 3D se perder), volta sozinho para o 2.5D e o selo
+  avisa.
 - No selo "Teste 3D" (alto da tela): ↺ ↻ giram a câmera 45° (teclas `[` e `]`), ⟲ volta (tecla `\`), "2.5D" mostra o
-  desenho de sempre no mesmo lugar, para comparar. Com `?3d&fps`, o selo mostra quanto cada parte custa (ms).
+  desenho de sempre no mesmo lugar, para comparar. As teclas valem pelo que está escrito nelas (no teclado ABNT2 também).
+  Com `?3d&fps`, o selo mostra quanto cada parte custa (ms).
 
 ## Os arquivos
 - `js/view3d.js`: a `PD.View3D`, que herda a view do 2.5D e troca só a pintura. Na câmera de sempre, a Toca é a
@@ -24,4 +28,6 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
 ## Testes
 - `tests/teste3d-camera.test.ts`: a câmera 3D cai no mesmo pixel da do 2.5D (girada ou não), o clique girado volta ao
   mesmo ponto, o encaixe das peças e o casco fechado.
-- `tests/teste3d-encaixe.test.ts`: só avisa (fica "pulado" com a lista) se sumir do 2.5D algo que o 3D usa.
+- `tests/teste3d-ligar.test.ts`: a chave no endereço (`?3d`, `#3D`, `?3d#fps`...) e a escolha guardada no navegador.
+- `tests/teste3d-encaixe.test.ts`: só avisa (fica "pulado" com a lista) se sumir do 2.5D, ou da ligação no
+  `engine.ts`, algo que o 3D usa.
