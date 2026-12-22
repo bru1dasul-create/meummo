@@ -189,12 +189,17 @@ alternativas quando vejo — sem concordar só para agradar.
   dono pedir; decidir com ele o caminho.
 - **Contexto do dono que pesa nas decisões:** orçamento de **R$ 50 por mês** (reais, nada de artista nem pacote);
   **celular obrigatório**; referência visual o **Dunloc Online** (mesma técnica nossa, Canvas 2D por código; o que muda
-  é o processo: referência, uma coisa por vez, crítico lado a lado); Godot e 3D descartados. O Nano Banana foi
+  é o processo: referência, uma coisa por vez, crítico lado a lado); Godot descartado. O 3D voltou **só como teste**
+  (desde 17/12, com o "pode" do dono): a chave `#3d`, só na Caverna Sagrada, é da [arte] (a ligação no `engine.ts`:
+  `enter()` e `createView()`; o `tests/teste3d-encaixe.test.ts` vigia essas linhas e só avisa se mudarem — aí, PEDIDO
+  PARA [arte]); sem o `#3d`, nada muda. Dependência nova: `three`. O Nano Banana foi
   liberado (chave no ambiente; o script é da [arte]). O dono não programa: recomendações com custo, risco e
   "faço assim?".
 - **Estado técnico:** `PROTOCOL_VERSION` 59 (a chuva pelo menu ADM, `rain`, que entrou na main por "karen" em 25/11;
   no 58, o `fire` com `ms` 0 = a poça secou; no 57, o `fainted` e o fx `transform` da Cuca); `MIGRATIONS` até o passo 8 (`effects`: os efeitos com tempo e quanto faltava, com o relógio
-  parado fora do jogo; pedido do dono em 23/11); `npm run check` com 788 testes.
+  parado fora do jogo; pedido do dono em 23/11); `npm run check` com 811 testes. As licenças das bibliotecas que vão
+  no jogo do navegador (Phaser, three) saem no build em `dist/client/licenses.md` (`build.license` no `vite.config.ts`,
+  pedido do dono em 22/12) e o servidor entrega em `/licenses.md`: biblioteca nova no cliente entra sozinha.
 - **Chats** (pelo `send_message`): [arte] `session_017ztkR85SRQBP3W2PT4SxH6`, [mundo] `session_017ztkRBK34cTuyazDyAE2Dr`.
 
 ## Diário (10/11 em diante; as entradas novas foram entrando por assunto)

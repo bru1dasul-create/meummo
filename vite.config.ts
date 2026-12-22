@@ -20,6 +20,10 @@ export default defineConfig({
     outDir: '../../dist/client',
     emptyOutDir: true,
     chunkSizeWarningLimit: 2500, // o Phaser sozinho já é grande
+    // As licenças das bibliotecas que vão junto no jogo (Phaser, three...): o build tira os avisos de dentro do código,
+    // e a licença MIT pede que eles acompanhem o jogo publicado. Ficam em /licenses.md (o servidor não entrega a pasta
+    // escondida .vite, onde o Vite põe por padrão).
+    license: { fileName: 'licenses.md' },
   },
   server: {
     port: 5173,
