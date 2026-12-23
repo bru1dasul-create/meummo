@@ -4,7 +4,8 @@
 // comum).
 
 import { describe, expect, it } from 'vitest';
-import { atlasSize, packShelves } from '../prototipos/pindorama-3d/js/quadro3d.js';
+import * as THREE from 'three';
+import { Boards, FX_FLOOR, FX_PUSH, StaticBoards, atlasPick, atlasSize, fxParts, packShelves, paintBounds } from '../prototipos/pindorama-3d/js/quadro3d.js';
 
 type Size = { w: number; h: number };
 const overlap = (a: { x: number; y: number } & Size, b: { x: number; y: number } & Size) =>
@@ -65,5 +66,282 @@ describe('a tela dos objetos parados', () => {
     expect(r.W).toBe(2048);
     expect(r.at[0]).toBe(null);
     expect(r.at[1]).not.toBe(null);
+  });
+});
+
+describe('a pintura de cada um na tela dos objetos', () => {
+  it('cada um pinta 1 ponto além do lugar dele, sem chegar no do vizinho (a emenda das partes do efeito sem costura)', () => {
+    // uma tela de mentira: anota os recortes (o lugar de cada um) e as transformações
+    const clips: { x: number; y: number; w: number; h: number }[] = [];
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (t, k) => (k === 'rect' ? (x: number, y: number, w: number, h: number) => clips.push({ x, y, w, h }) : k in t ? t[k as string] : () => {}),
+      set: (t, k, v) => ((t[k as string] = v), true),
+    });
+    const canvas = { width: 0, height: 0, getContext: () => ctx };
+    const g = globalThis as { document?: unknown };
+    const had = g.document;
+    g.document = { createElement: () => canvas };
+    try {
+      const sb = new StaticBoards(new THREE.Scene(), 4096, { always: true });
+      const boards = { dpr: 2, cosP: Math.sqrt(0.75), cam: { zoom: 1, p: (a: { x: number; y: number }) => ({ x: a.x, y: a.y }) }, show: () => {} };
+      sb.begin(boards, 'k');
+      // as duas partes de trás do efeito (uma em cima da outra, na tela) e um objeto qualquer
+      const anchor = { x: 0, y: 100, z: 0 };
+      sb.add({ key: 'fx1t', anchor, box: { x0: -40, y0: -200, x1: 40, y1: 79 }, paint: () => {}, push: -45 });
+      sb.add({ key: 'fx1b', anchor, box: { x0: -40, y0: 79, x1: 40, y1: 110 }, paint: () => {}, push: [27, -45] });
+      sb.add({ key: 'barril', anchor: { x: 300, y: 50, z: 0 }, box: { x0: 260, y0: -20, x1: 340, y1: 60 }, paint: () => {}, push: 22 });
+      sb.end();
+      expect(clips.length).toBe(3);
+      const slots = sb.slots as { u0: number; u1: number; v0: number; v1: number }[];
+      clips.forEach((c, i) => {
+        // o lugar na tela (u, v) é o de sempre; o recorte, 1 ponto maior de cada lado
+        const s0 = slots[i];
+        expect(c.x + 1).toBeCloseTo(s0.u0 * canvas.width, 6);
+        expect(c.x + c.w - 1).toBeCloseTo(s0.u1 * canvas.width, 6);
+        expect(c.y + c.h - 1).toBeCloseTo((1 - s0.v0) * canvas.height, 6);
+        expect(c.y + 1).toBeCloseTo((1 - s0.v1) * canvas.height, 6);
+      });
+      for (let i = 0; i < clips.length; i++)
+        for (let j = i + 1; j < clips.length; j++) {
+          const a = clips[i], b = clips[j];
+          expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
+        }
+      sb.dispose();
+    } finally {
+      g.document = had;
+    }
+  });
+});
+
+describe('a malha dos quadros do efeito, na câmera do jogo', () => {
+  it('a faixa de baixo sai deitada a FX_FLOOR do chão, e a de cima encosta nela', () => {
+    const canvas = () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) });
+    const g = globalThis as { document?: unknown };
+    const had = g.document;
+    g.document = { createElement: canvas };
+    try {
+      const scene = new THREE.Scene();
+      // a câmera do jogo: olha 30° para baixo (a linha de visão é a mesma de qualquer ponto: ortográfica)
+      const camera3 = new THREE.OrthographicCamera(-500, 500, 500, -500, 1, 5000);
+      camera3.position.set(0, 1000 * 0.5, 1000 * Math.sqrt(0.75));
+      camera3.lookAt(0, 0, 0);
+      const zoom = 0.7, cosP = Math.sqrt(0.75);
+      const fs = { x: 300, y: 240 };
+      const cam = { zoom, sinP: 0.5, p: () => fs };
+      const boards = new Boards(scene);
+      boards.begin(cam, camera3, 2);
+      const sb = new StaticBoards(scene, 4096, { always: true });
+      sb.begin(boards, 'k');
+      const box = { x0: fs.x - 95 * zoom, y0: fs.y - (330 * cosP + 47.5) * zoom, x1: fs.x + 95 * zoom, y1: fs.y + 47.5 * zoom };
+      const anchor = { x: 120, y: 80, z: 0 };
+      const back = (fxParts(box, fs, zoom, cosP, 2) as { pass: string; key: string; box: typeof box; push: number | [number, number] }[]).filter((p) => p.pass === 'tras');
+      for (const q of back) sb.add({ key: q.key, anchor, box: q.box, paint: () => {}, push: q.push });
+      expect(sb.end()).toBe(2);
+      const pos = sb.geometry.attributes.position.array as Float32Array;
+      // (os quatro cantos de cada um: embaixo à esquerda, embaixo à direita, em cima à esquerda, em cima à direita; y é a altura)
+      const heights = (k: number) => [0, 1, 2, 3].map((j) => pos[12 * k + 3 * j + 1]);
+      const [top, low] = [heights(0), heights(1)];
+      for (const h of low) expect(h).toBeCloseTo(FX_FLOOR, 4);
+      // a de cima: embaixo, a altura da divisão menos o que desce indo FX_PUSH para trás (no chão ou acima dele) e igual à
+      // de baixo, se encontrando
+      const split = (fs.y - back[0].box.y1) / (cosP * zoom) - FX_PUSH * 0.5;
+      expect(top[0]).toBeCloseTo(split, 4);
+      expect(top[0]).toBeGreaterThanOrEqual(0);
+      expect(top[2]).toBeGreaterThan(top[0]);
+      sb.dispose();
+      boards.dispose?.();
+    } finally {
+      g.document = had;
+    }
+  });
+});
+
+describe('quem vai para a tela dos objetos parados (atlasPick)', () => {
+  // a quantas telas fora da tela cada um está (0 = na tela)
+  const keys = ['menir', 'caldeirao', 'barril', 'oferenda'];
+  const pick = (dist: number[], was: string[], join: number, newCam: boolean) =>
+    [...atlasPick(keys, new Set(was), (i, k) => dist[i] <= k, join, newCam)].sort();
+
+  it('entra quem está até meia tela fora (uma inteira na preparação da porta)', () => {
+    expect(pick([0, 0.4, 0.8, 3], [], 0.5, true)).toEqual(['caldeirao', 'menir']);
+    expect(pick([0, 0.4, 0.8, 3], [], 1, true)).toEqual(['barril', 'caldeirao', 'menir']);
+  });
+
+  it('andando, só para tirar alguém não troca a lista (a pintura da porta vale no 1º quadro 3D)', () => {
+    // o herói andou da porta até a entrada: o barril e a oferenda ficaram longe, ninguém novo chegou
+    expect(pick([0, 0.2, 1.6, 2.4], ['menir', 'caldeirao', 'barril', 'oferenda'], 0.5, false)).toEqual(['barril', 'caldeirao', 'menir', 'oferenda']);
+  });
+
+  it('se alguém entra, a tela é repintada: quem passou de 1¼ de tela sai, quem está perto fica', () => {
+    expect(pick([0.3, 1.1, 1.6, 9], ['caldeirao', 'barril', 'oferenda'], 0.5, false)).toEqual(['caldeirao', 'menir']);
+  });
+
+  it('com a câmera nova (girando, no zoom), a tela é repintada: só quem está na folga de entrar', () => {
+    expect(pick([0, 0.4, 1.1, 1.2], ['menir', 'caldeirao', 'barril', 'oferenda'], 0.5, true)).toEqual(['caldeirao', 'menir']);
+  });
+});
+
+// Os efeitos em volta do boneco 3D (subir de nível, beber): a parte de trás vai num quadro em pé atrás do corpo. Empurrado
+// para trás pela linha de visão (a câmera olha de cima, a 30°), ele afunda no chão, e o chão (que é desenhado antes e
+// guarda a profundidade) corta o que fica embaixo dele. A 3ª revisão (23/12) achou a base da coluna de luz cortada até
+// ~22 cm acima do pé; desde a 4ª, a faixa de baixo vai deitada a FX_FLOOR do chão, atrás dos pés (fxParts, a parte 'b').
+describe('os quadros dos efeitos do boneco 3D', () => {
+  const sinP = 0.5, cosP = Math.sqrt(0.75);
+  type Push = number | [number, number];
+  type Part = { pass: string; key: string; box: { x0: number; y0: number; x1: number; y1: number }; push: Push };
+  /** O empurrão na linha `y` da tela: o do quadro, ou, no inclinado ([embaixo, em cima]), o da reta entre os dois. */
+  const pushAt = (q: Part, y: number) => (Array.isArray(q.push) ? q.push[0] + ((q.push[1] - q.push[0]) * (q.box.y1 - y)) / (q.box.y1 - q.box.y0) : q.push);
+  /** A altura (cm) em que a linha `y` da tela cai num quadro preso no pé, `push` cm para a câmera (planeOf: a imagem não sai do lugar). */
+  const heightOn = (y: number, fs: { y: number }, zoom: number, push: number) => (fs.y - y) / zoom / cosP + push * sinP;
+  /** Do pé para cima, a altura (cm) que a linha `y` mostra no meio do corpo (onde a coluna de luz sobe). */
+  const atFoot = (y: number, fs: { y: number }, zoom: number) => (fs.y - y) / zoom / cosP;
+  /** A maior altura no meio do corpo que o chão corta, nas partes de trás (as linhas de ¼ de ponto). */
+  const cutUpTo = (parts: Part[], fs: { y: number }, zoom: number) => {
+    let worst = 0;
+    for (const q of parts.filter((p) => p.pass === 'tras'))
+      for (let y = q.box.y0; y <= q.box.y1; y += 0.25) if (heightOn(y, fs, zoom, pushAt(q, y)) < 0) worst = Math.max(worst, atFoot(y, fs, zoom));
+    return worst;
+  };
+
+  for (const zoom of [0.458, 0.7, 1, 1.4]) {
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      it(`a coluna de luz aparece desde o pé, atrás do pé na passada (zoom ${zoom}, densidade ${dpr})`, () => {
+        // a caixa como a view3d monta (_fxBox: até 95 cm em volta do pé, 3,3 m de altura), com o pé num lugar qualquer
+        const fs = { x: 412.3, y: 377.7 };
+        const box = { x0: fs.x - 95 * zoom, y0: fs.y - (330 * cosP + 47.5) * zoom, x1: fs.x + 95 * zoom, y1: fs.y + 47.5 * zoom };
+        const parts = fxParts(box, fs, zoom, cosP, dpr) as Part[];
+        const back = parts.filter((p) => p.pass === 'tras');
+        expect(back.map((p) => p.key)).toEqual(['t', 'b']);
+        const [top, low] = back;
+        // as duas metades se encontram sem buraco nem sobra, na grade dos pontos
+        expect(top.box.y1).toBe(low.box.y0);
+        expect(top.box.y0).toBe(box.y0);
+        const rows = (top.box.y1 - top.box.y0) * dpr;
+        expect(Math.abs(rows - Math.round(rows))).toBeLessThan(1e-6);
+        // a de cima, em pé, atrás do braço que balança (~44 cm do meio do corpo, andando)
+        expect(top.push).toBe(-FX_PUSH);
+        expect(FX_PUSH * cosP).toBeGreaterThanOrEqual(38);
+        // a de baixo, deitada: cada linha dela cai a FX_FLOOR do chão
+        expect(Array.isArray(low.push)).toBe(true);
+        for (let y = low.box.y0; y <= low.box.y1; y += 0.25) expect(heightOn(y, fs, zoom, pushAt(low, y))).toBeCloseTo(FX_FLOOR, 6);
+        // nada de trás afunda no chão (antes, num quadro só: até ~22 cm cortados; em pé com 14 cm, uns 7)
+        expect(cutUpTo(parts, fs, zoom)).toBe(0);
+        expect(cutUpTo([{ pass: 'tras', key: 't', box, push: -FX_PUSH }], fs, zoom)).toBeGreaterThan(20);
+        // o pé e a canela na passada (de 4 cm do chão para cima, até 48 cm atrás do meio do corpo): na frente da faixa de
+        // baixo sempre; na frente da de cima até ~39 cm atrás (como antes, com a parte de trás num quadro só)
+        for (const h of [4, 8, 15, 30]) {
+          for (const b of [0, 12, 24, 36, 48]) {
+            const y = fs.y - (h * cosP + b * sinP) * zoom;
+            const q = back.find((p) => y >= p.box.y0 && y <= p.box.y1);
+            if (!q) continue;
+            const inFront = h > heightOn(y, fs, zoom, pushAt(q, y));
+            expect(inFront).toBe(q.key === 'b' ? true : b < FX_PUSH * cosP);
+          }
+        }
+        // a da frente, a caixa inteira para a frente (nada dela afunda)
+        const front = parts.filter((p) => p.pass === 'frente');
+        expect(front).toEqual([{ pass: 'frente', key: 'f', box, push: FX_PUSH }]);
+        expect(cutUpTo([{ ...front[0], pass: 'tras' }], fs, zoom)).toBe(0);
+      });
+    }
+  }
+
+  it('a faixa de baixo vai de onde o quadro de cima sai do chão até um pouco abaixo do pé (as linhas dos anéis)', () => {
+    const zoom = 1, fs = { x: 0, y: 500 };
+    const box = { x0: -95, y0: 0, x1: 95, y1: 600 };
+    const low = (fxParts(box, fs, zoom, cosP, 2) as Part[]).find((p) => p.key === 'b')!;
+    expect(low.box.y0).toBeCloseTo(fs.y - (FX_FLOOR + FX_PUSH * sinP) * cosP * zoom, 0);
+    expect(low.box.y1).toBeLessThanOrEqual(fs.y + 12 * zoom);
+    expect(low.box.y1).toBeGreaterThan(fs.y);
+  });
+});
+
+// As camadas que mexem (o fogo do caldeirão, a gravura acesa do menir) são repintadas e sobem para a placa de vídeo a cada
+// quadro. A 3ª revisão (23/12) achou a caixa do menir inteiro só para o brilho da gravura (1,75 MB por quadro no celular,
+// até 26 MB no PC): agora a caixa é a do que a camada pinta, medida por um contexto de mentira que não pinta nada.
+describe('a caixa do que uma camada pinta (paintBounds)', () => {
+  type Ctx = Record<string, any>;
+  const B = (paint: (c: Ctx) => void) => paintBounds(paint as never) as { x0: number; y0: number; x1: number; y1: number } | null | undefined;
+
+  it('nada pintado: nada; um caminho pronto (Path2D), que ele não enxerga: não sabe (quem chama usa a caixa inteira)', () => {
+    expect(B(() => {})).toBe(null);
+    expect(B((c) => { c.beginPath(); c.moveTo(0, 0); c.lineTo(9, 9); })).toBe(null);
+    expect(B((c) => c.fill({}))).toBe(undefined);
+    expect(B((c) => c.stroke({}))).toBe(undefined);
+  });
+
+  it('um traço com transformação: os pontos na tela, mais meia grossura do traço na escala dela', () => {
+    const b = B((c) => {
+      c.translate(100, 50);
+      c.scale(2, 2);
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.lineWidth = 4;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(10, 0);
+      c.stroke();
+    });
+    expect(b).toEqual({ x0: 96, y0: 46, x1: 124, y1: 54 });
+    // (girado 90°: o traço deitado fica em pé)
+    const r = B((c) => {
+      c.rotate(Math.PI / 2);
+      c.beginPath();
+      c.moveTo(10, 0);
+      c.lineTo(20, 0);
+      c.fill();
+    })!;
+    expect(r.x0).toBeCloseTo(0, 9);
+    expect(r.x1).toBeCloseTo(0, 9);
+    expect([r.y0, r.y1]).toEqual([10, 20]);
+  });
+
+  it('save e restore voltam a transformação e o traço; arcos, elipses, retângulos, imagens e curvas entram por inteiro', () => {
+    const img = { width: 7, height: 9 };
+    const b = B((c) => {
+      c.save();
+      c.translate(1000, 1000);
+      c.lineWidth = 50;
+      c.restore();
+      c.beginPath();
+      c.arc(10, 10, 5, 0, 1);
+      c.fill();
+      c.beginPath();
+      c.ellipse(50, 50, 20, 8, 0, 0, 6.3);
+      c.fill();
+      c.drawImage(img, 200, 0);
+      c.drawImage(img, 0, 0, 10, 10, 300, 0, 5, 5);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.quadraticCurveTo(-30, 40, 0, 80);
+      c.fill();
+    })!;
+    expect(b).toEqual({ x0: -30, y0: 0, x1: 305, y1: 80 });
+    // (o traço depois do restore é o de antes do save: 1)
+    expect(B((c) => { c.save(); c.lineWidth = 50; c.restore(); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeRect(0, 0, 10, 10); })).toEqual({ x0: -0.5, y0: -0.5, x1: 10.5, y1: 10.5 });
+  });
+
+  it('o que o desenho lê do contexto tem o valor de sempre (a gravura faz conta com o globalAlpha)', () => {
+    let seen: unknown[] = [];
+    B((c) => {
+      seen = [c.globalAlpha, c.lineWidth, c.globalCompositeOperation];
+      c.save();
+      c.globalAlpha = 0.3;
+      c.restore();
+      seen.push(c.globalAlpha);
+    });
+    expect(seen).toEqual([1, 1, 'source-over', 1]);
+  });
+
+  it('a sombra do traço conta (ela não segue a transformação)', () => {
+    const b = B((c) => {
+      c.scale(3, 3);
+      c.shadowBlur = 4;
+      c.shadowOffsetX = 10;
+      c.fillRect(0, 0, 10, 10);
+    })!;
+    expect(b.x0).toBe(0);
+    expect(b.x1).toBe(30 + 10 + 8);
+    expect(b.y1).toBe(30 + 8);
   });
 });

@@ -17,7 +17,9 @@ import { LIGHT, MAX_GROUPS, MAX_SPHERES, darkTint, fireFall, fireFlicker } from 
 import { AutoQuality, LEVEL_DPR, levelFromUrl } from './qualidade3d.js';
 import { creatureBalls, groupSphere, pickShadowGroups, rigBalls } from './bolas3d.js';
 import { DECAL, MAX_WINDOWS, NEAR, ORDER, WINDOW, bakeFireShadow, boardProps, buildToca, grow, pickWindows, rockThin } from './toca3d.js';
-import { Boards, StaticBoards } from './quadro3d.js';
+import { Boards, StaticBoards, atlasPick, fxParts, paintBounds } from './quadro3d.js';
+import { floorUploadSteps } from './chao3d.js';
+import { prepList, prepRun } from './preparo3d.js';
 
 const PD = window.PD;
 const M = PD.math;
@@ -146,16 +148,23 @@ const TINT = [0, 0, 0];
 /** O fogo: as chamas embaixo da panela (o fundo dela fica em 34 cm; sul.js). */
 const FIRE_Z = 34;
 /**
- * Os efeitos em volta do boneco 3D (subir de nível, beber): o raio e a altura onde eles chegam (cm) e quanto o quadro de
- * trás vai para trás do corpo e o da frente para a frente (o anel mais largo passa a 56 cm do meio do corpo).
+ * Os efeitos em volta do boneco 3D (subir de nível, beber): o raio e a altura onde eles chegam (cm; o anel mais largo passa
+ * a 56 cm do meio do corpo). Quanto cada parte vai para trás ou para a frente: quadro3d.js, fxParts.
  */
 const FX_R = 95;
 const FX_TOP = 330;
-const FX_PUSH = 45;
 /** A que distância da Toca (cm) o 3D começa a se preparar (pintar o chão, montar o herói): antes de ele chegar. */
 const PREP_NEAR = 1500;
 /** Quanto a preparação usa de cada quadro (ms). Um passo pesado (subir uma textura, um desenho do aquecimento) vai sozinho. */
 const PREP_MS = 6;
+/**
+ * A que distância da Toca (cm) o passo pesado da preparação anda também com o herói andando (mais longe, só parado), e
+ * a tela dos objetos parados é pintada (a da porta). Dois passos de um tipo que passaram de HEAVY_MS (ms; um aparelho
+ * lento) fazem os do mesmo tipo contarem como pesados dali em diante; o bloco do chão grosso e a montagem do boneco são
+ * pesados até um deles caber em HEAVY_MS (preparo3d.js).
+ */
+const DOOR_NEAR = 300;
+const HEAVY_MS = 20;
 /** O giro para quando falta menos que isto (rad: ~0,2°): antes, os últimos quadros mexiam quase nada e repintavam tudo. */
 const YAW_SNAP = 0.004;
 /**
@@ -257,6 +266,19 @@ function withTurnedBox(cam, paint) {
   }
 }
 
+/**
+ * A caixa de uma camada: o que ela pinta (`b`, de paintBounds; undefined = não deu para saber: a caixa inteira do objeto),
+ * com 2 px de folga e arredondada de 8 em 8 px (a tela das camadas não muda de tamanho a cada quadro), dentro da caixa do
+ * objeto e da tela. null se não pinta nada à vista.
+ */
+function overlayBox(b, box, screen) {
+  if (b === null) return null;
+  const s = b === undefined ? box : { x0: Math.floor((b.x0 - 2) / 8) * 8, y0: Math.floor((b.y0 - 2) / 8) * 8, x1: Math.ceil((b.x1 + 2) / 8) * 8, y1: Math.ceil((b.y1 + 2) / 8) * 8 };
+  const x0 = Math.max(s.x0, box.x0, screen.x0), y0 = Math.max(s.y0, box.y0, screen.y0);
+  const x1 = Math.min(s.x1, box.x1, screen.x1), y1 = Math.min(s.y1, box.y1, screen.y1);
+  return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
+}
+
 /** Guarda nas partes do bicho as bolas do corpo do último desenho (a sombra dele no fogo), sem pedir de novo. */
 function keepParts(c) {
   if (c.__keepParts || typeof c.parts !== 'function') return;
@@ -344,6 +366,8 @@ class View3D extends PD.View {
     this.camera3.layers.enable(FIG_LAYER);
     this.figMats = mergedMaterials(this.light);
     this.figures = new Map(); // id → { fig, head, group, R, ctx, box, sig }
+    /** Quantos bonecos já foram criados (o preparo vê se o passo dele criou um: preparo3d.js, `fresh`). */
+    this.figuresMade = 0;
     this.boards = new Boards(this.scene);
     this.staticBoards = new StaticBoards(this.scene, this.gl.capabilities.maxTextureSize);
     // as camadas que mexem por cima dos objetos (o fogo e as bolhas do caldeirão, o brilho dos cogumelos): todas numa
@@ -375,8 +399,12 @@ class View3D extends PD.View {
     this.toca = buildToca(PD, this, { fine: this.coarse ? 0.92 : 1.2, coarse: 0.12 });
     this.scene.add(this.toca.group);
     // (a preparação: só com o herói chegando perto da Toca; frame → _prepSome)
+    this._heavyQ = [];
+    this._slowKinds = new Set();
+    this._fastKinds = new Set();
+    this._strikes = new Map();
     this._steps = this.toca.rect ? this._prepSteps() : [];
-    this._floorReady = !this._steps.length;
+    this._floorReady = !this._steps.length && !this._heavyQ.length;
     // os objetos em quadro (pintados pelo próprio 2.5D): os da Toca e os em volta que a câmera alcança com o herói lá
     // dentro (sem eles, o menir e os cogumelos da passagem sumiam quando o 3D ligava e o brilho deles ficava no ar)
     const T = this.toca.rect;
@@ -493,70 +521,97 @@ class View3D extends PD.View {
   }
 
   /**
-   * Prepara o 3D aos poucos (até PREP_MS por quadro), só com o herói chegando perto da Toca (a 15 m: quem fica no Salão
-   * das Inscrições também paga, em pedaços pequenos). Um passo pesado (subir uma textura grande, um desenho do
-   * aquecimento) roda sozinho no quadro, no começo dele. Assim o 1º quadro 3D não faz tudo de uma vez (medido no 23/12:
-   * 170 ms nele) e nenhum quadro do 2.5D trava andando (antes, o aquecimento inteiro num passo só: 160 ms aqui).
+   * Prepara o 3D aos poucos, só com o herói chegando perto da Toca (a 15 m). Os passos leves (pintar um bloco do chão,
+   * montar uns cascos do boneco) usam até PREP_MS do quadro. Os pesados (subir uma faixa de textura, um desenho do
+   * aquecimento) vão um por quadro, sozinhos no começo dele, e só com o herói parado ou já a DOOR_NEAR da Toca, quadro
+   * sim, quadro não (como o 2.5D adianta as imagens: world.js, _buildAhead). Andando pelo Salão, um quadro comprido
+   * vira soluço no passo: a 3ª revisão (23/12) achou ~31 passos pesados, um por quadro, com o herói andando. Num
+   * aparelho lento, os passos leves de um tipo que passa de HEAVY_MS também esperam (preparo3d.js). Quem entra direto
+   * na Toca sem parar paga o pesado já lá dentro, com o 2.5D na tela e o selo em "preparando…" (no PC, menos de 1 s; no
+   * celular, o dono mede).
    */
   _prepSome() {
     const steps = this._steps;
-    if (!steps || !steps.length) return;
+    const heavyQ = this._heavyQ;
+    if ((!steps || !steps.length) && !heavyQ.length) return;
     const t0 = performance.now();
     this._prepUntil = t0 + PREP_MS;
+    const hero = this.actors.get(this.followId);
+    const v = hero && hero.ch && hero.ch.vel;
+    const still = !v || Math.hypot(v.x, v.y) < 20;
+    this._prepTick = (this._prepTick || 0) + 1;
+    const heavyOk = (still || this._heroNear(DOOR_NEAR)) && this._prepTick % 2 === 0;
     try {
-      let ran = false;
-      do {
-        if (ran && steps[0].heavy) break;
-        steps.shift()();
-        ran = true;
-      } while (steps.length && performance.now() < this._prepUntil);
+      prepRun({ steps, heavyQ, slowKinds: this._slowKinds, fastKinds: this._fastKinds, strikes: this._strikes }, { heavyOk, until: this._prepUntil, heavyMs: HEAVY_MS });
     } catch (error) {
       steps.length = 0;
+      heavyQ.length = 0;
       this._fail('o 3D não preparou', error);
       return;
     }
     this.timing.preparar = (this.timing.preparar || 0) + performance.now() - t0;
-    if (!steps.length) {
+    if (!steps.length && !heavyQ.length) {
       this._floorReady = true;
       this._checkReady();
     }
   }
 
   /**
-   * A lista da preparação: o chão (bloco a bloco; cada pedaço que fica pronto sobe num passo só dele), a máscara do sol,
-   * os bonecos (o casco aos poucos), o escuro e o chão das sombras e dos avisos e o aquecimento (um grupo de desenhos
-   * por passo). Os objetos em quadro não entram: a pintura deles depende de onde a câmera está, e daqui (o Salão) não é
-   * a da porta da Toca (era pintada de novo lá).
+   * A lista da preparação (a ordem, o tipo e o pesado de cada passo: prepList, preparo3d.js): o chão fino (bloco a
+   * bloco, leve; cada pedaço que fica pronto sobe em faixas, na fila dos pesados), os bonecos (o casco aos poucos) e o
+   * chão grosso, estes dois pesados até um passo deles caber em HEAVY_MS. Depois, o escuro e o chão das sombras e dos
+   * avisos, o aquecimento (um grupo de desenhos por passo, depois de compilar e de subir o chão) e, já na porta da Toca,
+   * a tela dos objetos parados. A máscara do sol entra direto na fila dos pesados. (4ª revisão, 23/12, no celular
+   * simulado entrando direto: o "preparando…" ficava ~5,5 s dentro da Toca; com o chão grosso e os bonecos pesados até
+   * provar o contrário, ~1,2 s. O 1º bloco de cada pedaço do chão fino ainda roda com o herói andando: no celular lento
+   * imitado, ~24 ms, um soluço ao chegar perto, como antes)
    */
   _prepSteps() {
     const T = this.toca;
     const steps = [];
+    const heavyQ = this._heavyQ;
     const heavy = (fn) => ((fn.heavy = true), fn);
-    for (const job of T.jobs) {
-      steps.push(() => {
-        const tex = job();
-        if (tex) steps.unshift(heavy(() => this._upload(tex)));
-      });
-    }
-    T.jobs.length = 0;
-    if (T.sunTex) steps.push(heavy(() => this._upload(T.sunTex)));
-    // os bonecos na tela: o casco de cada pedaço aos poucos (o passo volta para o começo da lista até acabar)
+    if (T.sunTex) heavyQ.push(() => this._upload(T.sunTex));
+    // os bonecos na tela: o casco de cada pedaço aos poucos (o passo volta para o começo da lista até acabar). Criou um
+    // boneco novo? O custo é dele, não do tipo (`fresh`)
     const figures = () => {
       this.dpr3 = this._dpr3Now();
+      const made = this.figuresMade;
       if (!this._updateFigures(this._prepUntil)) steps.unshift(figures);
+      figures.fresh = this.figuresMade > made;
     };
-    steps.push(figures);
+    const tail = [];
     // a tela WebGL no tamanho dela; o escuro e o chão das sombras e dos avisos (as telas que o 1º quadro 3D criaria)
-    steps.push(heavy(() => this._syncGl()));
-    steps.push(heavy(() => {
+    tail.push(heavy(() => this._syncGl()));
+    tail.push(heavy(() => {
       this._updateDark();
       if (this.darkTex) this.gl.initTexture(this.darkTex);
     }));
-    steps.push(heavy(() => {
+    tail.push(heavy(() => {
       this._updateDecal(this._drawables());
       if (this.decalTex) this.gl.initTexture(this.decalTex);
     }));
-    steps.push(() => steps.unshift(...this._warmSteps()));
+    // o aquecimento só com os desenhos compilados (antes, os de mentira da compilação ainda estavam na cena e saíam dela
+    // no meio: a 3ª revisão, 23/12, viu um programa nunca usado antes do 1º quadro) e o chão inteiro na placa de vídeo
+    const warm = () => steps.unshift(...this._warmSteps());
+    warm.wait = () => !this._compiled || heavyQ.length > 0;
+    tail.push(warm);
+    // a tela dos objetos parados, pintada e subida na porta (era no 1º quadro 3D: no celular, 2,4 MB e todos os objetos
+    // pintados de uma vez; 3ª revisão, 23/12). Com a folga de uma tela inteira: quem entra na tela até lá já está nela
+    const atlas = heavy(() => {
+      this._syncGl();
+      this._atlasPrep = true;
+      try {
+        this._updateBoards(this._drawables(), (this.last || performance.now()) / 1000);
+      } finally {
+        this._atlasPrep = false;
+      }
+      for (const t of [this.staticBoards.tex, this.overlayBoards.tex]) if (t) this.gl.initTexture(t);
+    });
+    atlas.wait = () => !this._heroNear(DOOR_NEAR);
+    tail.push(atlas);
+    steps.push(...prepList({ jobs: T.jobs, figures, tail, onTex: (tex) => heavyQ.push(...floorUploadSteps(this.gl, tex)) }));
+    T.jobs.length = 0;
     return steps;
   }
 
@@ -669,8 +724,8 @@ class View3D extends PD.View {
   }
 
   /**
-   * Sobe uma textura pintada uma vez só (os pedaços do chão, a máscara do sol) e solta a tela 2D dela: ninguém pinta de
-   * novo, e a tela ficava guardada à toa (uns 21 MB no celular). O tamanho fica guardado para a conta da memória.
+   * Sobe uma textura pintada uma vez só (a máscara do sol; o chão sobe em faixas: chao3d.js, floorUploadSteps) e solta a
+   * tela 2D dela: ninguém pinta de novo, e a tela ficava guardada à toa. O tamanho fica guardado para a conta da memória.
    */
   _upload(tex) {
     if (!this.gl) return;
@@ -1004,9 +1059,8 @@ class View3D extends PD.View {
     const hold =
       moving && !!last && last.dpr === this.dpr3 && Math.abs(Math.atan2(Math.sin(cam.yaw - last.yaw), Math.cos(cam.yaw - last.yaw))) < HOLD_YAW && Math.abs(cam.zoom / last.zoom - 1) < HOLD_ZOOM;
     if (!hold) this._atlasCam = { yaw: cam.yaw, zoom: cam.zoom, dpr: this.dpr3 };
-    // (só os objetos na tela, com folga de meia tela: os de longe não entram no atlas)
-    const mx = cam.viewW * 0.5, my = cam.viewH * 0.5;
-    const vx0 = cam.viewX - mx, vy0 = cam.viewY - my, vx1 = cam.viewX + cam.viewW + mx, vy1 = cam.viewY + cam.viewH + my;
+    // (a tela, sem folga: a das camadas, que são repintadas e sobem a cada quadro)
+    const screen = { x0: cam.viewX, y0: cam.viewY, x1: cam.viewX + cam.viewW, y1: cam.viewY + cam.viewH };
     // os objetos: repintados só quando a câmera muda, todos numa tela só; as camadas que mexem (o fogo, as bolhas e o
     // vapor do caldeirão, os efeitos dos bonecos) todo quadro, todas numa outra tela só
     SB.begin(B, camKey, hold);
@@ -1029,18 +1083,43 @@ class View3D extends PD.View {
       B.show({ key: a ? `b${a.id}` : `smoke${d.fp.x0.toFixed(0)}${d.fp.y0.toFixed(0)}`, anchor, box: d.bounds, paint: d.draw, stamp: null, push, order: 1 });
     }
     // os efeitos na tela das camadas (nenhuma chamada a mais): na mesma malha a ordem é a do add, então todas as partes de
-    // trás e depois todas as da frente, do mais longe para o mais perto (as beiradas se misturam na ordem certa)
+    // trás e depois todas as da frente, do mais longe para o mais perto (as beiradas se misturam na ordem certa). A de trás
+    // vai em dois (a faixa de baixo deitada perto do chão, atrás do pé e sem o chão cortar a base da luz: quadro3d.js,
+    // fxParts)
     fx.sort((u, v) => v.depth - u.depth);
-    for (const e of fx) OB.add({ key: `fx${e.a.id}t`, anchor: e.anchor, box: e.box, paint: (c) => e.pass(c, 'tras'), push: -FX_PUSH, shadowed: false });
-    for (const e of fx) OB.add({ key: `fx${e.a.id}f`, anchor: e.anchor, box: e.box, paint: (c) => e.pass(c, 'frente'), push: FX_PUSH, shadowed: false });
-    for (const p of this.props3d) {
-      const box = p.fl.box(cam, p.d, 0);
-      if (box.x1 < vx0 || box.x0 > vx1 || box.y1 < vy0 || box.y0 > vy1) continue;
+    const parts = fx.map((e) => fxParts(e.box, cam.p(e.anchor), cam.zoom, B.cosP, this.dpr3));
+    for (const pass of ['tras', 'frente']) {
+      fx.forEach((e, i) => {
+        for (const q of parts[i]) if (q.pass === pass) OB.add({ key: `fx${e.a.id}${q.key}`, anchor: e.anchor, box: q.box, paint: (c) => e.pass(c, pass), push: q.push, shadowed: false });
+      });
+    }
+    // quem vai para a tela dos objetos (quadro3d.js, atlasPick): os até meia tela fora da tela (na preparação da porta,
+    // uma tela inteira) e quem já estava nela, se não for a câmera nova. Assim andar um pouco para lá e para cá não troca
+    // a lista (trocou, repinta e sobe a tela inteira), e a pintura da porta vale no 1º quadro 3D mesmo depois de o herói
+    // andar até a entrada
+    const within = (b, k) => !(b.x1 < cam.viewX - cam.viewW * k || b.x0 > cam.viewX + cam.viewW * (1 + k) || b.y1 < cam.viewY - cam.viewH * k || b.y0 > cam.viewY + cam.viewH * (1 + k));
+    const newCam = !hold && camKey !== this._atlasKey;
+    if (!hold) this._atlasKey = camKey;
+    const boxes = this.props3d.map((p) => p.fl.box(cam, p.d, 0));
+    const keys = this.props3d.map((p) => p.key);
+    const now = atlasPick(keys, this._atlasIn || new Set(), (i, k) => within(boxes[i], k), this._atlasPrep ? 1 : 0.5, newCam);
+    for (let i = 0; i < this.props3d.length; i++) {
+      const p = this.props3d[i], box = boxes[i];
+      if (!now.has(p.key)) continue;
       const anchor = { x: p.x, y: p.y, z: 0 };
       const ink = Math.max(1, 1.05 * cam.zoom);
       SB.add({ key: p.key, anchor, plane: p.plane, box, paint: (c) => withTurnedBox(cam, () => p.fl.paint(c, cam, p.d, 0, ink)), stamp: camKey, push: p.push, fade: p.fade, shadowed: p.d.kind !== 'caldeirao' });
-      if (p.fl.overlay) OB.add({ key: `${p.key}+`, anchor, box, paint: (c) => p.fl.overlay(c, cam, p.d, 0, time), push: p.push + 8, shadowed: false });
+      if (p.fl.overlay && within(box, 0)) {
+        // a camada (o fogo, a gravura acesa) é repintada e sobe a cada quadro: só a caixa do que ela pinta agora, dentro da
+        // do objeto e da tela (quadro3d.js, paintBounds; fora da tela, nem pergunta). A 3ª revisão (23/12) achou o menir
+        // inteiro, para o brilho da gravura: 1,75 MB subindo por quadro no celular e até 26 MB no PC. Girando, a parede
+        // virada para trás não pinta, como na pintura parada (withTurnedBox)
+        const paint = (c) => withTurnedBox(cam, () => p.fl.overlay(c, cam, p.d, 0, time));
+        const ob = overlayBox(paintBounds(paint), box, screen);
+        if (ob) OB.add({ key: `${p.key}+`, anchor, box: ob, paint, push: p.push + 8, shadowed: false });
+      }
     }
+    this._atlasIn = now;
     this.timing.atlas = SB.end();
     OB.end();
     B.end();
@@ -1280,13 +1359,18 @@ class View3D extends PD.View {
     }
   }
 
-  /** Cada personagem com esqueleto (o Birim de cada jogador) em 3D, na pose deste quadro. */
   /**
-   * Monta os bonecos 3D de quem está na tela. Com `deadline` (a preparação), o casco é feito aos poucos: passou do prazo,
-   * o resto fica para a próxima vez. Devolve se todos ficaram prontos.
+   * Monta os bonecos 3D de quem está na tela (o Birim de cada jogador), na pose deste quadro. Com `deadline` (a
+   * preparação), só os cascos, aos poucos: a pose da 1ª vez fica guardada e cada vez faz os que faltam até o prazo
+   * (sempre ao menos um, no 1º boneco que precisa), sem encaixar nem juntar — o 1º quadro 3D faz isso, na pose dele.
+   * Devolve se todos ficaram prontos.
    */
   _updateFigures(deadline = Infinity) {
+    const prep = deadline !== Infinity;
     let complete = true;
+    // (na preparação: ainda ninguém fez casco desta vez; o primeiro que precisa faz ao menos um, e a preparação sempre
+    // anda — a 3ª revisão, 23/12, achou que refazer a pose a cada vez podia nunca acabar num celular lento, andando)
+    let force = true;
     const zoom = this.cam.zoom;
     const inkW = (Math.min(3.6, Math.max(1.6, 1.2 * zoom)) / zoom) * 0.55;
     const live = new Set();
@@ -1305,11 +1389,9 @@ class View3D extends PD.View {
         }
         continue;
       }
-      // (na preparação, quem já está montado espera o 1º quadro 3D: refazer a pose de todos a cada passo podia não caber
-      // no prazo nunca, com muita gente andando)
-      const prep = deadline !== Infinity;
+      // (na preparação, quem já está montado espera o 1º quadro 3D)
       if (prep && f && f.built) continue;
-      if (performance.now() > deadline) {
+      if (prep && !force && performance.now() > deadline) {
         complete = false;
         continue;
       }
@@ -1327,10 +1409,22 @@ class View3D extends PD.View {
         this.scene.add(group);
         f = { R, fig, head, group, ctx: fakeCtx() };
         this.figures.set(a.id, f);
+        this.figuresMade++;
       }
       f.group.visible = true;
       const ch = a.ch;
       const app = a.appearance || (PD.classes.playerAppearance || PD.classes.appearanceOf)(ch);
+      if (prep) {
+        // (a pose da 1ª vez, guardada: o que já tem casco das mesmas bolas conta como pronto, andando ou não)
+        if (!f.prepParts) f.prepParts = partsOf(f.R.prepare(f.ctx, a.rig, ch.look, ch.equipped, app), f.boxRaw || (f.boxRaw = {}));
+        const done = f.fig.buildSome(f.prepParts, zoom * (this.dpr3 || 1), deadline, force);
+        if (f.fig.made > 0) force = false;
+        if (done) {
+          f.built = true;
+          f.prepParts = null;
+        } else complete = false;
+        continue;
+      }
       // parado (a pose não mudou mais que ¼ de pixel desde a última montagem, como o cache do 2.5D): nada a refazer. (O
       // giro e o zoom contam de 0,01 em 0,01: o boneco é o mesmo de qualquer lado, só a caixa dele na tela muda)
       const sig = rigNumbers(a.rig);
@@ -1344,18 +1438,17 @@ class View3D extends PD.View {
         f.box = box.x1 > box.x0 ? { x0: box.x0 - m, y0: box.y0 - m, x1: box.x1 + m, y1: box.y1 + m } : null;
         const tf = performance.now();
         f.fig.setInkWidth(inkW);
-        // (sem acabar no prazo: a assinatura fica vazia e o resto do casco sai na próxima vez)
-        const done = f.fig.update(parts, zoom * (this.dpr3 || 1), deadline);
-        f.sig = done ? sig : null;
-        if (done) f.built = true;
-        else complete = false;
+        f.fig.update(parts, zoom * (this.dpr3 || 1));
+        f.sig = sig;
+        f.built = true;
+        f.prepParts = null;
         const te = performance.now();
         this.timing.prepare += (tf - tp - this.timing.prepare) * 0.1;
         this.timing.encaixe += (te - tf - this.timing.encaixe) * 0.1;
       }
-      // a cabeça (boné, óculos, olhos): todo quadro, porque o piscar e o olhar mudam com o boneco parado (com o casco
-      // pela metade, não: o rosto é achado uma vez, num raio sobre o casco da cabeça)
-      const isBirim = !!(app && app.id === 'birim' && BIRIM) && f.sig !== null;
+      // a cabeça (boné, óculos, olhos): todo quadro, porque o piscar e o olhar mudam com o boneco parado (o rosto é
+      // achado num raio sobre o casco da cabeça, de novo quando esse casco muda)
+      const isBirim = !!(app && app.id === 'birim' && BIRIM);
       f.head.group.visible = isBirim;
       if (isBirim) {
         f.head.setInkWidth(inkW * 0.9);
@@ -1448,6 +1541,7 @@ class View3D extends PD.View {
     if (this._released) return;
     this._released = true;
     if (this._steps) this._steps.length = 0;
+    if (this._heavyQ) this._heavyQ.length = 0;
     if (this.figures) {
       for (const f of this.figures.values()) this._disposeFigure(f);
       this.figures.clear();

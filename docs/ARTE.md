@@ -36,17 +36,28 @@
   o nível e a densidade (ex.: "3D · alta · 2,0×"). Na baixa, os bichos não fazem sombra pelo fogo.
 - **Entrar na Toca sem travar:** os desenhos compilam ao chegar na caverna (sem travar); o resto só começa com o herói
   a 15 m da Toca (quem nunca chega perto não paga nada; quem fica no Salão das Inscrições paga, em pedaços pequenos): o
-  chão pintado em blocos de 256 px, cada pedaço do chão subindo para a placa num quadro só dele, o Birim montado aos
-  poucos (uns 6 ms por quadro), o escuro e o chão dos avisos, e um "aquecimento" (cada material desenhado uma vez num
-  ponto escondido da tela, um por quadro: a placa de vídeo prepara cada desenho no primeiro uso). Até acabar aparece o
-  2.5D ("Teste 3D: preparando…"). Medido aqui: ~0,5 s de trabalho em ~170 passos; o quadro em que o 3D liga caiu de
-  ~1 s para ~0,28 s (um quadro 3D normal aqui leva ~0,18 s).
+  chão pintado em blocos de 256 px; o Birim montado aos poucos (cada quadro faz pelo menos uma peça: termina mesmo num
+  celular 20× mais lento, andando); e o **pesado só com o herói parado** (ou a 3 m da porta), um quadro sim, um não: o
+  chão subindo para a placa em faixas de 256 linhas, o escuro e o chão dos avisos, o "aquecimento" (cada material
+  desenhado uma vez num ponto escondido, um por quadro, depois de compilar) e, na porta, a tela dos objetos já pintada
+  (o quadro em que o 3D liga não pinta mais tudo). Num aparelho lento, um tipo de passo que passa de 20 ms duas vezes
+  também passa a esperar parado (uma vez só pode ser acaso; e não conta o passo que cria algo novo: o 1º bloco de cada
+  pedaço do chão, que cria a tela dele, e a montagem de um boneco novo); o chão grosso e a montagem do Birim são pesados
+  até um passo deles caber em 20 ms (`preparo3d.js`, com o teste `teste3d-preparo`). Até acabar aparece o 2.5D ("Teste
+  3D: preparando…"); **quem entra andando direto, sem parar, paga o pesado na porta (alguns quadros mais longos ali)
+  ou já dentro, com o "preparando…"**: na simulação de um celular a 30 quadros por segundo, ~1,2 s (antes da 4ª
+  revisão: ~5,5 s). **Fica um soluço ao chegar perto, no celular lento:** o 1º bloco do chão fino cria a tela do pedaço
+  grande (13 MB: ~24 ms no celular lento imitado) e roda com o herói andando (antes também havia um, de um bloco do
+  chão grosso). Medido aqui
+  (PC): ~0,4 s de trabalho e, longe da porta, nenhum passo pesado com o herói andando (a 3 m da porta o pesado pode, de
+  propósito); o quadro em que o 3D liga custa o mesmo que um quadro 3D normal (~30 ms de JavaScript).
 - **Números medidos aqui (computador sem placa de vídeo: valem como proporção, não como velocidade), depois das
-  revisões:** celular (Pixel 7 imitado), 2 jogadores na Toca de noite: **22 chamadas** de desenho (meta 30), **62 mil
-  triângulos** (meta 150 mil), **13 programas** (meta 16), **29,1 MB** de texturas (meta 32); os dois subindo de nível
-  juntos: as mesmas 22 chamadas. PC, 1 jogador: 19 a 29 chamadas (conforme o ângulo), ~37 mil triângulos, 13 programas,
-  ~51 MB (o chão fino mais nítido; o PC não tem meta de memória). Antes das revisões: 117 a 171 mil triângulos, 17
-  programas e ~35 MB no celular. `PD.view.stats3d()` mostra tudo isso no jogo.
+  revisões:** celular (Pixel 7 imitado), 1 jogador na Toca de noite: **17 chamadas** de desenho (meta 30), **41 mil
+  triângulos** (meta 150 mil), **13 programas** (meta 16), **29,9 MB** de texturas na alta (meta 32; 28,9 girada; 28,8
+  na média);
+  2 jogadores: 21 chamadas e 64 mil triângulos. PC, 1 jogador: 19 chamadas, ~40 mil triângulos, 13 programas, ~51 MB
+  (56 MB na tela de 2560 × 1440; o chão fino mais nítido; o PC não tem meta de memória). Antes das revisões: 117 a 171
+  mil triângulos, 17 programas e ~35 MB no celular. `PD.view.stats3d()` mostra tudo isso no jogo.
 - **Revisões adversariais (23/12; a 1ª achou 29 problemas, 27 confirmados; a 2ª, 4 nas correções):** corrigido o
   boné (voltou a ser cortado na cabeça: a etapa 2 tinha perdido uma linha); o efeito de subir de nível e de beber pinta
   só o efeito, atrás e na frente do Birim 3D, na tela única das camadas (antes pintava o Birim 2.5D por cima do 3D e
@@ -61,23 +72,79 @@
   repintava tudo a cada quadro); o fogo, as bolhas e os brilhos numa tela só (−10 chamadas com 2 jogadores); o chão não
   é mais pintado duas vezes (as pedras e os bonecos desenham antes dele); o preparo em pedaços pequenos (antes, um passo
   de 160 ms andando no Salão).
+- **3ª revisão (23/12):** a montagem do Birim aos poucos não terminava num celular lento andando (agora cada quadro faz
+  pelo menos uma peça); os olhos afundavam quando o zoom trocava o detalhe da cabeça (agora o rosto é achado de novo); a
+  base do efeito de subir de nível saía cortada pelo chão (a parte de trás agora vai em duas faixas, a de baixo quase
+  no pé); as pedras e os objetos vão até 30 m da Toca (com 20 m, as pedras da parede oeste sumiam na beirada da tela
+  larga do PC: agora 156 das 159 do mapa); a tela das camadas sobe só a caixa do que cada uma pinta (antes, a caixa
+  inteira do objeto a cada quadro); o preparo como acima; o tom da noite exato (a noite é pintada por cima do escuro:
+  na Toca à noite ela pesa 0,835, não 0,527; a diferença era de até 3,5 em 255 no azul).
+- **4ª revisão (23/12; 9 achados, 6 confirmados, 3 possíveis, nenhum grave):** o preparo: um bloco do chão grosso lento
+  fazia o chão fino inteiro esperar o herói parar (agora cada chão tem o seu tipo, o fino vai primeiro e o grosso é
+  pesado até provar que é leve); no navegador lento, o 1º bloco do chão fino (que cria a tela do pedaço, 24 ms) também
+  travava o fino inteiro (agora a 1ª vez é perdoada); e o 1º passo da montagem do Birim (que cria o boneco: 25 ms no
+  celular lento imitado) agora é pesado até provar que é leve. A tela dos objetos parados não repinta à toa: com a
+  câmera nova (o giro, o zoom), só entram os objetos até meia tela fora dela (antes subiam junto os de longe: +46% no
+  celular girando); andando, quem já está nela fica (`atlasPick`); e a camada do fogo e das gravuras só é pintada para
+  quem está na tela. O efeito de subir de nível: a faixa de baixo da parte de trás agora fica deitada a 2 cm do chão
+  (em pé, a 14 cm, ela passava na frente do pé de trás no meio do passo) e a emenda com a parte de cima não deixa mais
+  uma linha (cada quadro pinta 1 ponto além do lugar dele na tela dos objetos). Os testes: a impressão `ROCK_2D` agora é
+  do que o 2.5D desenha para as pedras inventadas, não do texto do arquivo (uma mudança do [mundo] que não muda a pedra
+  não avisa mais à toa); a conta das pedras do mapa que entram (156 das 159) só avisa; o Véu (que o 2.5D redesenha a
+  cada quadro) está na lista do que falta. Não mudou: a sugestão de a tela das camadas só crescer (em passos de 8 px) —
+  não muda nada que se veja e subiria mais bytes a cada quadro.
+- **Verificação da 4ª revisão (23/12; 13 pontos, todos de gravidade baixa: 12 confirmados, 1 possível):** o caderno
+  dizia "nenhum soluço" no caminho — fica um, ao chegar perto (acima), como antes: o ganho é o tempo (~5,5 s → ~1,2 s).
+  O perdão da 1ª vez era do tipo, mas o custo de criar é de cada pedaço e de cada boneco: num PC lento, o 2º pedaço
+  grande do chão deixava o chão fino esperando o herói parar (na simulação, entrando andando: 3,9 s de "preparando…"
+  dentro da Toca; agora 1,3 s, com os mesmos dois quadros longos no caminho); com 2 jogadores, os bonecos (+0,27 s).
+  Agora o passo que cria algo novo não conta (`fresh`: o 1º bloco de cada pedaço, no `chao3d.js`; o boneco novo, no
+  `view3d.js`), e uma vez só segue perdoada (pode ser acaso). A lista do preparo saiu do `view3d.js` para o
+  `preparo3d.js` (`prepList`), com teste da ordem, do tipo e do pesado de cada passo. Testes que deixavam passar erro:
+  as pedras inventadas não pegavam o arredondamento da semente (duas novas e a impressão `ROCK_2D` nova); o alcance só
+  era testado em mapa quadrado (agora também no tamanho do da caverna, 66 × 54 m); a regra do `live` do Véu nunca era
+  conferida (agora num desenho de mentira, e o teste avisa se a Pedra Ancestral ou o Véu mudarem no 2.5D); cada tipo
+  do preparo contado à parte; e "as pedras do mapa de hoje" travaria o [mundo] num mapa sem pedras (agora fica pulado).
+  E o tipo da câmera dos quadros (`sinP` obrigatório) e um comentário de teste fora do lugar.
 - **Testes que não travam o [mundo]:** se o mapa da Toca ou o desenho da pedra no 2.5D mudar, os testes que dependem
-  dos números de hoje ficam "pulados" com o aviso "PEDIDO PARA [arte]" (o check do [mundo] continua passando).
+  dos números de hoje ficam "pulados" com o aviso "PEDIDO PARA [arte]" (o check do [mundo] continua passando). As
+  regras da [arte] não ficam puladas: o abaixar das pedras é testado também com pedras inventadas, e o alcance num mapa
+  de mentira do tamanho do da caverna; a pedra do 3D é
+  comparada com a do 2.5D enquanto o desenho do 2.5D for o de 23/12 (a impressão `ROCK_2D` no `teste3d-pedra`: se o
+  [mundo] mudar a pedra, conferir o `rocha3d.js` e trocar a impressão); a conta do chão com a câmera de hoje. **No
+  vitest 5 os avisos não aparecem no `npm run check`** (só a contagem de "pulados"): para ver,
+  `npx vitest run tests/teste3d- --silent=false`.
 - **Desvios da especificação (contar ao dono):** os objetos são quadros pintados pelo 2.5D (bem de lado, girando, ficam
   finos: a estante a 45° parece uma tábua); a Cuca e os bichos também (já é a "Cuca em cartaz"); a força do fogo foi
-  calibrada nas fotos; o fundo fora do mapa é a rocha escura da caverna.
-- **Falta (conhecido):** a Pedra Ancestral (a ~19 m da porta da Toca, fora da tela com o herói lá dentro) não tem desenho
-  no 3D; girando, a ordem dos pés da estante e a borda do caixote; a névoa perto do fogo; um jogador que aparece na tela
-  com o 3D ligado é montado inteiro naquele quadro (só o preparo monta aos poucos); os números são de um computador sem
-  placa de vídeo (a medida que vale é a do celular do dono, Parada 2).
+  calibrada nas fotos; o fundo fora do mapa é a rocha escura da caverna (o 2.5D pinta mata ali: só aparece na tela
+  larga do PC com o zoom mais longe, perto da borda norte do mapa; a "poeira de luz" do dia, que só voa na mata, também).
+- **Atenção na comparação (Parada 2):** no 3D a luz do fogo vai até 14 m (meia força a 3,8 m); o brilho do caldeirão
+  no 2.5D tem 1,9 m (`flora.js`, do [mundo]). Com `?escuro=igual` o 3D fica bem perto do 2.5D: boa parte da diferença
+  nas fotos é a força do fogo, que o 2.5D também pode ter com um número. O que só o 3D dá: a sombra das pedras e dos
+  bonecos pelo fogo, as faces viradas para o fogo acesas e a câmera girando.
+- **Falta (conhecido):** a Pedra Ancestral (a ~19 m da porta da Toca, fora da tela com o herói lá dentro) e o Véu (a
+  cortina a 28 m, que o 2.5D redesenha a cada quadro) não têm desenho no 3D; girando, a ordem dos pés da estante e a
+  borda do caixote; a névoa perto do fogo; um jogador que aparece na tela com o 3D ligado é montado inteiro naquele
+  quadro (só o preparo monta aos poucos); cada Birim custa 5 chamadas (o casco e o contorno, o boné e o contorno dele,
+  as peças da cabeça): com 4 jogadores na Toca seriam ~34, acima da meta de 30 (juntar o boné na malha e as cabeças
+  numa chamada, se houver etapa 3); uma pedra a menos de ~40 cm atrás do herói esconde a metade de trás do efeito de
+  subir de nível; nas pedras longe do fogo, a borda da sombra dele sai em degrauzinhos, vista de perto (o cubo da sombra
+  guarda uma distância por direção, sem suavizar: suavizar custa mais leituras em cada ponto da tela, no celular); os
+  números são de um computador sem placa de vídeo (a medida que vale é a do celular do dono, Parada 2).
 - **Testes novos:** `teste3d-luz` (a queda da luz igual no JavaScript e nos shaders, o escuro do 2.5D exato sem fogo, os
   brilhos inteiros com fogo e o tom do escuro de dia, de noite e misturado), `teste3d-qualidade` (a descida automática,
-  sem descer pela espera), `teste3d-toca` (a área do mapa, o abaixar das pedras, as janelas, os objetos de perto e a
-  ordem de desenho), `teste3d-bolas` (as bolas das sombras e quem ganha sombra), `teste3d-quadro` (a arrumação e o
-  tamanho da tela dos objetos), `teste3d-figura` (o detalhe do Birim pelo zoom e a montagem aos poucos) e o
+  sem descer pela espera), `teste3d-toca` (a área do mapa, o abaixar das pedras, as janelas, os objetos de perto, o
+  alcance num mapa que não é quadrado, a regra do `live` e a ordem de desenho), `teste3d-bolas` (as bolas das sombras e quem ganha sombra), `teste3d-quadro` (a arrumação e o
+  tamanho da tela dos objetos, quem entra nela, a borda de 1 ponto de cada um, as faixas do efeito de nível, a de baixo
+  deitada no chão, e a caixa do que cada camada pinta), `teste3d-figura` (o
+  detalhe do Birim pelo zoom e a montagem aos poucos, que sempre termina), `teste3d-rosto` (o rosto achado de novo
+  quando o detalhe da cabeça muda), `teste3d-chao` (a matriz que desfaz a do chão do 2.5D, com a câmera de verdade, e
+  a marca do 1º bloco de cada pedaço), `teste3d-preparo` (a lista do preparo, na ordem, com o tipo e o pesado de cada
+  passo; e a regra de cada quadro: o pesado, a vez só perdoada, o passo que cria algo novo, cada tipo à parte, a espera
+  e o prazo) e o
   `teste3d-encaixe` aumentado (avisa se sumir do 2.5D o que a Toca usa: o pintor do chão, a sombra do sol, a caixa dos
   objetos, o caldeirão, a estante, o barril, o caixote, o cogumelo, o menir, a oferenda, os efeitos de subir de nível e
-  de beber, as bolas dos bichos, a sombra dos bonecos).
+  de beber, as bolas dos bichos, a sombra dos bonecos, a lista dos objetos do mundo e a linha da matriz do chão).
 - **Conferido no navegador (23/12):** sem `#3d` nada do 3D carrega (nem o three); com `#3d`, andar pelas setas (as 4
   direções saem certas na tela com a câmera de sempre, girada 90°, 180° e 225°), clicar para andar (chega a 2 cm do
   ponto), mirar o estilingue (0° de erro) e esquivar, tudo com a câmera girada.

@@ -79,8 +79,10 @@ function boardMaterial(pass) {
 /**
  * O plano de um quadro: preso no pé (o ponto `anchor`), de pé, virado para a câmera, do tamanho da caixa. Com `plane` (a
  * estante encostada na parede), o plano é o da frente dela: cada canto da caixa vai pela linha de visão até ele (a imagem
- * não sai do lugar; muda só a profundidade). Quase de lado para a câmera, volta a ser o virado para ela. Sai em C (o
- * canto de baixo à esquerda), X (o lado de baixo) e Y (o lado da esquerda); usa R, D e N do `begin` dos quadros.
+ * não sai do lugar; muda só a profundidade). Quase de lado para a câmera, volta a ser o virado para ela. Depois, o
+ * `push` (cm para a câmera, pela linha de visão; [embaixo, em cima]: os cantos de baixo e os de cima cada um o seu, o
+ * quadro inclinado). Sai em C (o canto de baixo à esquerda), X (o lado de baixo) e Y (o lado da esquerda); usa R, D e N
+ * do `begin` dos quadros.
  */
 function planeOf(spec, cam, cosP) {
   const z = cam.zoom, bx = spec.box;
@@ -88,7 +90,9 @@ function planeOf(spec, cam, cosP) {
   const fs = cam.p(anchor);
   A.set(anchor.x, anchor.z || 0, anchor.y);
   const pz = cosP * z;
-  const corner = (sx, sy, out) => {
+  const push = spec.push || 0;
+  const pushLow = Array.isArray(push) ? push[0] : push, pushHigh = Array.isArray(push) ? push[1] : push;
+  const corner = (sx, sy, pushed, out) => {
     out.copy(A).addScaledVector(R, (sx - fs.x) / z).addScaledVector(U, (fs.y - sy) / pz);
     const pl = spec.plane;
     if (pl) {
@@ -100,11 +104,11 @@ function planeOf(spec, cam, cosP) {
         out.addScaledVector(D, t);
       }
     }
-    return out.addScaledVector(D, -(spec.push || 0));
+    return out.addScaledVector(D, -pushed);
   };
-  corner(bx.x0, bx.y1, C);
-  corner(bx.x1, bx.y1, X).sub(C);
-  corner(bx.x0, bx.y0, Y).sub(C);
+  corner(bx.x0, bx.y1, pushLow, C);
+  corner(bx.x1, bx.y1, pushLow, X).sub(C);
+  corner(bx.x0, bx.y0, pushHigh, Y).sub(C);
 }
 
 class Board {
@@ -153,7 +157,8 @@ class Board {
 /**
  * Os quadros de um quadro (frame) do jogo: `begin(cam, camera3, dpr)`, um `show(spec)` para cada coisa e `end()` (some
  * quem não veio). `spec`: { key, anchor: {x, y, z} (cm do jogo), box: {x0, y0, x1, y1} (px da tela do mundo),
- * paint(ctx) (pinta em px da tela do mundo), stamp (repinta quando muda; null = todo quadro), push (cm para a câmera),
+ * paint(ctx) (pinta em px da tela do mundo), stamp (repinta quando muda; null = todo quadro), push (cm para a câmera; ou
+ * [embaixo, em cima], o quadro inclinado: planeOf),
  * fade (a janela), shadowed (a sombra do fogo vale), order (a ordem entre as beiradas) }.
  */
 export class Boards {
@@ -353,6 +358,251 @@ export function atlasSize(sizes, maxH, pad = ATLAS_PAD) {
   return { W: best.W, H: best.H, at: best.at };
 }
 
+/**
+ * A caixa (px da tela) do que `paint(ctx)` pinta, sem pintar nada: um contexto de mentira anota cada caminho (com a
+ * grossura do traço), retângulo, imagem e texto, no lugar da tela em que cairiam (com as transformações). Sempre para
+ * mais, nunca para menos: as curvas contam pelos pontos de controle, os arcos pelo quadrado em volta, o recorte (clip)
+ * não corta e o texto conta folgado. Devolve null se nada foi pintado e undefined se não deu para saber (um caminho
+ * pronto, Path2D, que o contexto de mentira não enxerga: quem chama usa a caixa inteira).
+ */
+export function paintBounds(paint) {
+  let m = [1, 0, 0, 1, 0, 0];
+  // (o estado que conta para a caixa, mais o que o desenho pode ler e fazer conta: `const A = ctx.globalAlpha`)
+  const st = {
+    lineWidth: 1, lineJoin: 'miter', lineCap: 'butt', miterLimit: 10, shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, font: '10px sans-serif',
+    globalAlpha: 1, globalCompositeOperation: 'source-over', fillStyle: '#000000', strokeStyle: '#000000', shadowColor: 'rgba(0, 0, 0, 0)',
+    textAlign: 'start', textBaseline: 'alphabetic', filter: 'none', imageSmoothingEnabled: true, lineDashOffset: 0,
+  };
+  const stack = [];
+  let path = null;
+  let box = null, unknown = false;
+  const at = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  const scale = () => Math.max(Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3]));
+  const addPt = (x, y) => {
+    const [X, Y] = at(x, y);
+    if (!path) path = { x0: X, y0: Y, x1: X, y1: Y };
+    else {
+      if (X < path.x0) path.x0 = X;
+      if (X > path.x1) path.x1 = X;
+      if (Y < path.y0) path.y0 = Y;
+      if (Y > path.y1) path.y1 = Y;
+    }
+  };
+  const addBox = (x, y, w, h) => {
+    addPt(x, y);
+    addPt(x + w, y);
+    addPt(x, y + h);
+    addPt(x + w, y + h);
+  };
+  /** Junta a caixa `b` (já na tela) com `grow` px em volta, mais a sombra (que não segue a transformação). */
+  const paintBox = (b, grow) => {
+    if (!b) return;
+    const sb = st.shadowBlur > 0 || st.shadowOffsetX || st.shadowOffsetY ? st.shadowBlur * 2 : 0;
+    const out = { x0: b.x0 - grow, y0: b.y0 - grow, x1: b.x1 + grow, y1: b.y1 + grow };
+    const sh = { x0: out.x0 + st.shadowOffsetX - sb, y0: out.y0 + st.shadowOffsetY - sb, x1: out.x1 + st.shadowOffsetX + sb, y1: out.y1 + st.shadowOffsetY + sb };
+    for (const q of sb || st.shadowOffsetX || st.shadowOffsetY ? [out, sh] : [out]) {
+      if (!box) box = { ...q };
+      else {
+        box.x0 = Math.min(box.x0, q.x0);
+        box.y0 = Math.min(box.y0, q.y0);
+        box.x1 = Math.max(box.x1, q.x1);
+        box.y1 = Math.max(box.y1, q.y1);
+      }
+    }
+  };
+  /** Meia grossura do traço na tela (a quina em ponta pode passar um pouco da grossura: até 2,5×). */
+  const half = () => (st.lineWidth / 2) * scale() * (st.lineJoin === 'miter' ? Math.min(st.miterLimit, 2.5) : 1) * (st.lineCap === 'square' ? 1.42 : 1);
+  const fontPx = () => {
+    const f = /([\d.]+)px/.exec(st.font);
+    return f ? Number(f[1]) : 10;
+  };
+  const mul = (a, b, c, d, e, f) => {
+    m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d, m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]];
+  };
+  const grad = { addColorStop() {} };
+  const api = {
+    canvas: { width: 1, height: 1 },
+    save() {
+      stack.push({ m: m.slice(), st: { ...st } });
+    },
+    restore() {
+      const top = stack.pop();
+      if (top) {
+        m = top.m;
+        Object.assign(st, top.st);
+      }
+    },
+    setTransform(a, b, c, d, e, f) {
+      if (a && typeof a === 'object') m = [a.a ?? 1, a.b ?? 0, a.c ?? 0, a.d ?? 1, a.e ?? 0, a.f ?? 0];
+      else if (a === undefined) m = [1, 0, 0, 1, 0, 0];
+      else m = [a, b, c, d, e, f];
+    },
+    resetTransform() {
+      m = [1, 0, 0, 1, 0, 0];
+    },
+    getTransform() {
+      return { a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5] };
+    },
+    transform: mul,
+    translate(x, y) {
+      mul(1, 0, 0, 1, x, y);
+    },
+    scale(x, y) {
+      mul(x, 0, 0, y, 0, 0);
+    },
+    rotate(r) {
+      const c = Math.cos(r), s = Math.sin(r);
+      mul(c, s, -s, c, 0, 0);
+    },
+    beginPath() {
+      path = null;
+    },
+    moveTo: addPt,
+    lineTo: addPt,
+    closePath() {},
+    quadraticCurveTo(cx, cy, x, y) {
+      addPt(cx, cy);
+      addPt(x, y);
+    },
+    bezierCurveTo(ax, ay, bx, by, x, y) {
+      addPt(ax, ay);
+      addPt(bx, by);
+      addPt(x, y);
+    },
+    arcTo(ax, ay, bx, by) {
+      addPt(ax, ay);
+      addPt(bx, by);
+    },
+    arc(x, y, r) {
+      addBox(x - r, y - r, 2 * r, 2 * r);
+    },
+    ellipse(x, y, rx, ry) {
+      const r = Math.max(Math.abs(rx), Math.abs(ry));
+      addBox(x - r, y - r, 2 * r, 2 * r);
+    },
+    rect(x, y, w, h) {
+      addBox(x, y, w, h);
+    },
+    roundRect(x, y, w, h) {
+      addBox(x, y, w, h);
+    },
+    fill(p) {
+      if (p && typeof p === 'object') unknown = true;
+      else paintBox(path, 0);
+    },
+    stroke(p) {
+      if (p && typeof p === 'object') unknown = true;
+      else paintBox(path, half());
+    },
+    clip() {},
+    fillRect(x, y, w, h) {
+      const keep = path;
+      path = null;
+      addBox(x, y, w, h);
+      paintBox(path, 0);
+      path = keep;
+    },
+    strokeRect(x, y, w, h) {
+      const keep = path;
+      path = null;
+      addBox(x, y, w, h);
+      paintBox(path, half());
+      path = keep;
+    },
+    drawImage(img, ...a) {
+      const [x, y, w, h] = a.length >= 8 ? a.slice(4, 8) : a.length >= 4 ? a.slice(0, 4) : [a[0], a[1], (img && img.width) || 0, (img && img.height) || 0];
+      api.fillRect(x, y, w, h);
+    },
+    fillText(text, x, y, maxW) {
+      const fs = fontPx();
+      const w = maxW ?? String(text).length * fs;
+      api.fillRect(x - w, y - fs * 1.5, 2 * w, fs * 3);
+    },
+    strokeText(text, x, y, maxW) {
+      api.fillText(text, x, y, maxW);
+    },
+    measureText(text) {
+      return { width: String(text).length * fontPx() * 0.6 };
+    },
+    createLinearGradient: () => grad,
+    createRadialGradient: () => grad,
+    createConicGradient: () => grad,
+    createPattern: () => grad,
+    isPointInPath: () => false,
+    isPointInStroke: () => false,
+    setLineDash() {},
+    getLineDash: () => [],
+  };
+  const ctx = new Proxy(api, {
+    get(t, k) {
+      if (k in st) return st[k];
+      if (k in t) return t[k];
+      return () => {};
+    },
+    set(t, k, v) {
+      if (k in st) st[k] = v;
+      else t[k] = v;
+      return true;
+    },
+  });
+  paint(ctx);
+  return unknown ? undefined : box;
+}
+
+/** Os efeitos em volta do boneco 3D: quanto o quadro de trás vai para trás do corpo e o da frente para a frente (cm). */
+export const FX_PUSH = 45;
+/**
+ * A faixa de baixo da parte de trás fica deitada, a FX_FLOOR cm do chão: atrás de tudo do boneco que passa disso (o pé e a
+ * canela, também na passada) e sem afundar no chão. Vai até onde o quadro de cima (FX_PUSH para trás) sai do chão.
+ */
+export const FX_FLOOR = 2;
+/** Quanto a faixa de baixo passa do pé para baixo (cm): a grossura das linhas dos anéis no chão. */
+const FX_LOW_BELOW = 10;
+
+/**
+ * Os quadros dos efeitos de um boneco 3D (subir de nível, beber), da caixa `box` deles na tela (o pé em `fs`): a parte de
+ * trás em dois — em cima, FX_PUSH para trás (atrás do braço que balança); embaixo, uma faixa deitada a FX_FLOOR do chão —
+ * e a da frente, FX_PUSH para a frente. Um quadro em pé, empurrado para trás pela linha de visão (a câmera olha de cima,
+ * a 30°), afunda no chão: com 45 cm, a base da coluna de luz ficava cortada até ~22 cm acima do pé (3ª revisão, 23/12).
+ * Em pé e com pouco empurrão, a faixa de baixo ficava na frente do pé de trás na passada (4ª revisão: a luz por cima do
+ * sapato e da canela). Deitada, cada linha da tela vai para trás o tanto que a põe a FX_FLOOR do chão (`push`: [embaixo,
+ * em cima]); as que mostram o chão perto do pé (os anéis) caem quase no lugar delas. A divisão (~24,5 cm acima do pé, onde
+ * o quadro de cima sai do chão) cai na grade dos pontos da tela (`dpr`): as duas metades se encontram sem costura. Sai
+ * `{ pass, key, box, push }` ('tras' ou 'frente'; a chave é o fim da do quadro).
+ */
+export function fxParts(box, fs, zoom, cosP, dpr) {
+  const out = [];
+  const sinP = Math.sqrt(1 - cosP * cosP);
+  let split = fs.y - (FX_FLOOR + FX_PUSH * sinP) * cosP * zoom;
+  split = Math.min(box.y1, Math.max(box.y0, box.y0 + Math.round((split - box.y0) * dpr) / dpr));
+  const low = Math.min(box.y1, fs.y + FX_LOW_BELOW * zoom);
+  if (split > box.y0) out.push({ pass: 'tras', key: 't', box: { x0: box.x0, y0: box.y0, x1: box.x1, y1: split }, push: -FX_PUSH });
+  if (low > split) {
+    // (o empurrão que põe a linha `y` da tela a FX_FLOOR do chão: a altura dela no quadro em pé, menos o que desce indo
+    // para trás pela linha de visão)
+    const lay = (y) => (FX_FLOOR - (fs.y - y) / (cosP * zoom)) / sinP;
+    out.push({ pass: 'tras', key: 'b', box: { x0: box.x0, y0: split, x1: box.x1, y1: low }, push: [lay(low), lay(split)] });
+  }
+  out.push({ pass: 'frente', key: 'f', box, push: FX_PUSH });
+  return out;
+}
+
+/**
+ * Quem vai para a tela dos objetos parados neste quadro (as chaves de `keys` que ficam). Entra quem está até `join` tela
+ * fora da tela (`near(i, k)`: o i-ésimo até k telas fora dela). Quem já estava (`was`) fica: até `keep` telas fora quando
+ * alguém entra (a tela é repintada de qualquer jeito) e sempre se ninguém entra (só para tirar alguém, não vale repintar
+ * e subir a tela inteira). Com a câmera nova (`newCam`: o giro, o zoom, a densidade), a tela é repintada de qualquer
+ * jeito: só os de `join` (4ª revisão, 23/12: girando, os de longe da tela subiam junto, +46% no celular).
+ */
+export function atlasPick(keys, was, near, join, newCam, keep = 1.25) {
+  const joins = keys.some((k, i) => !was.has(k) && near(i, join));
+  const out = new Set();
+  keys.forEach((k, i) => {
+    if (near(i, join) || (!newCam && was.has(k) && (!joins || near(i, keep)))) out.add(k);
+  });
+  return out;
+}
+
 export class StaticBoards {
   /**
    * `opts.order`: a ordem de desenho das duas passadas (o miolo e a beirada); `opts.always`: repinta todo quadro (as
@@ -472,7 +722,10 @@ export class StaticBoards {
         const { w, h } = sizes[i];
         ctx.save();
         ctx.beginPath();
-        ctx.rect(p.x, p.y, w, h);
+        // (1 ponto além do lugar, dentro da borda: na beirada do quadro, o filtro lê a continuação da pintura e não o
+        // transparente da borda. Sem isso, a emenda das duas partes de trás do efeito saía uma linha mais apagada, piscando
+        // andando: 4ª revisão, 23/12. Vizinhos não se encostam: a borda é de ATLAS_PAD = 2)
+        ctx.rect(p.x - 1, p.y - 1, w + 2, h + 2);
         ctx.clip();
         ctx.setTransform(dpr, 0, 0, dpr, p.x - it.box.x0 * dpr, p.y - it.box.y0 * dpr);
         ctx.globalAlpha = 1;

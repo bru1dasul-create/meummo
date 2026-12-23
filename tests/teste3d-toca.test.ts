@@ -55,12 +55,32 @@ const mapChanged = [
   !rocks.some((o) => o.h > 150) && 'nenhuma pedra alta na Toca',
 ].filter(Boolean);
 if (mapChanged.length) console.warn(`Teste 3D: a Toca mudou no mapa (PEDIDO PARA [arte]: conferir o 3D):\n  ${mapChanged.join('\n  ')}`);
+/**
+ * As pedras até NEAR da Toca (as do Salão e da entrada também: o PC largo vê até ~26,5 m). Hoje, 156 das 159. Mexeram
+ * em volta da Toca (é do [mundo]: a 4ª revisão, 23/12, viu o teste travar o `npm run check` dele assim)? Só avisa.
+ */
+const nearRocks = (() => {
+  const G = grow(R, NEAR, map);
+  return map.props.filter((p) => p.kind === 'rocha' && p.x >= G.x0 && p.x <= G.x1 && p.y >= G.y0 && p.y <= G.y1).length;
+})();
+const reachChanged = nearRocks < 150 ? [`até ${NEAR / 100} m da Toca, ${nearRocks} pedras (eram 156)`] : [];
+if (reachChanged.length) console.warn(`Teste 3D: as pedras em volta da Toca mudaram (PEDIDO PARA [arte]: conferir o 3D):\n  ${reachChanged.join('\n  ')}`);
 const S = Math.SQRT1_2;
 /** Para onde a câmera olha, no chão: a de sempre olha para o noroeste (−x, −y); girada 180°, para o sudeste. */
 const FWD = { 0: { x: -S, y: -S }, 180: { x: S, y: S } };
 const cx = (R.x0 + R.x1) / 2, cy = (R.y0 + R.y1) / 2;
 /** O quanto a pedra está do lado da câmera (positivo) ou do outro lado (negativo). */
 const towardCamera = (o: Rock, f: { x: number; y: number }) => -((o.x - cx) * f.x + (o.y - cy) * f.y);
+/**
+ * Pedras inventadas nos cantos da Toca: as regras de abaixar valem para qualquer mapa (com elas, os testes das regras
+ * nunca ficam pulados; só as contagens do mapa de hoje ficam, quando o [mundo] muda a Toca).
+ */
+const INVENTED = {
+  tallFront: { kind: 'rocha', x: R.x0 + 100, y: R.y0 + 100, h: 400 }, // alta, no noroeste: do lado da câmera girada 180°
+  lowFront: { kind: 'rocha', x: R.x0 + 120, y: R.y0 + 90, h: 120 }, // baixa, no mesmo canto
+  edgeFront: { kind: 'rocha', x: R.x0 + 140, y: R.y0 + 140, h: 150 }, // 1,5 m em ponto (só abaixa a de MAIS de 1,5 m)
+  tallBack: { kind: 'rocha', x: R.x1 - 100, y: R.y1 - 100, h: 400 }, // alta, no sudeste: do outro lado
+} satisfies Record<string, Rock>;
 
 describe('a Toca 3D', () => {
   it('acha a área pelo nome', () => {
@@ -75,7 +95,7 @@ describe('a Toca 3D', () => {
   });
 
   it('na câmera de sempre nenhuma pedra abaixa (nem depois de dar uma volta inteira)', () => {
-    for (const o of rocks) {
+    for (const o of [...rocks, ...Object.values(INVENTED)]) {
       for (const f of [FWD[0], FWD[180], { x: 1, y: 0 }, { x: 0, y: -1 }]) {
         expect(rockThin(o, 0, f, R)).toBe(0);
         expect(rockThin(o, 2 * Math.PI, f, R)).toBe(0);
@@ -84,26 +104,32 @@ describe('a Toca 3D', () => {
     }
   });
 
-  it.skipIf(mapChanged.length > 0)('girada 180°, as pedras altas do lado da câmera abaixam até 60%; as baixas e as de trás, não', () => {
-    let lowered = 0, full = 0;
+  it('girada 180°, só as pedras altas do lado da câmera abaixam (até 60%); as baixas e as do outro lado, não', () => {
+    const at180 = (o: Rock) => rockThin(o, Math.PI, FWD[180], R);
+    expect(at180(INVENTED.tallFront)).toBeCloseTo(0.6, 12);
+    expect(at180(INVENTED.lowFront)).toBe(0);
+    expect(at180(INVENTED.edgeFront)).toBe(0);
+    expect(at180(INVENTED.tallBack)).toBe(0);
+    // (e as do mapa, quantas houver)
     for (const o of rocks) {
-      const t = rockThin(o, Math.PI, FWD[180], R);
+      const t = at180(o);
       expect(t).toBeGreaterThanOrEqual(0);
       expect(t).toBeLessThanOrEqual(0.6 + 1e-12);
       if (o.h <= 150) expect(t).toBe(0);
-      if (t > 0) {
-        lowered++;
-        expect(towardCamera(o, FWD[180])).toBeGreaterThan(0);
-      }
-      if (t > 0.6 - 1e-9) full++;
+      if (t > 0) expect(towardCamera(o, FWD[180])).toBeGreaterThan(0);
     }
+  });
+
+  it.skipIf(mapChanged.length > 0)('girada 180°, na Toca de hoje: umas pedras abaixam (algumas os 60% inteiros), não todas', () => {
+    const t = rocks.map((o) => rockThin(o, Math.PI, FWD[180], R));
+    const lowered = t.filter((v) => v > 0).length;
     expect(lowered).toBeGreaterThan(0);
-    expect(full).toBeGreaterThan(0);
+    expect(t.filter((v) => v > 0.6 - 1e-9).length).toBeGreaterThan(0);
     expect(lowered).toBeLessThan(rocks.length);
   });
 
   it('abaixa aos poucos (até 45° de giro) e igual para os dois lados', () => {
-    const o = { x: R.x0 + 100, y: R.y0 + 100, h: 400 }; // no canto noroeste: na frente da câmera girada 180°
+    const o = INVENTED.tallFront;
     const f = FWD[180];
     const t = [0, Math.PI / 16, Math.PI / 8, Math.PI / 4, Math.PI / 2, Math.PI].map((a) => rockThin(o, a, f, R));
     for (let i = 1; i < t.length; i++) expect(t[i]).toBeGreaterThanOrEqual(t[i - 1]);
@@ -166,6 +192,28 @@ describe('os objetos em quadro da Toca 3D', () => {
     expect(boardProps(null, { x0: 0, y0: 0, x1: 1, y1: 1 }, find).list).toEqual([]);
   });
 
+  it('o que o 2.5D redesenha a cada quadro (o Véu) fica de fora, na lista do aviso: o quadro dele sairia vazio', () => {
+    const live = { paint: () => {}, box: () => ({}), live: () => {} };
+    const { list, missing } = boardProps([{ kind: 'cortina-veu', x: 5, y: 5 }, { kind: 'barril', x: 6, y: 6 }], { x0: 0, y0: 0, x1: 9, y1: 9 }, (k: string) => (k === 'cortina-veu' ? live : paint));
+    expect(list.map((p) => p.d.kind)).toEqual(['barril']);
+    expect(missing).toEqual(['cortina-veu (a cada quadro)']);
+  });
+
+  it('as pedras, os objetos e o chão grosso vão até onde a câmera alcança com o herói na Toca (o PC largo, de longe)', () => {
+    // (no PC de 2560 × 1440, com o zoom do jogador no mais longe, 0,7, e os Olhos de Gavião no máximo, × 0,74, a câmera
+    // fica em 0,73 ponto por cm: o canto da tela chega a ~26,5 m do herói; view.js, _baseZoom)
+    expect(NEAR).toBeGreaterThanOrEqual(2700);
+    // (uma pedra inventada a 29 m da beirada da Toca entra; a 31 m, não)
+    const G = grow({ x0: 3700, y0: 200, x1: 6300, y1: 2000 }, NEAR, { w: 9000, h: 9000 });
+    const at = (x: number) => x >= G.x0 && x <= G.x1;
+    expect(at(3700 - 2900)).toBe(true);
+    expect(at(3700 - 3100)).toBe(false);
+  });
+
+  it.skipIf(mapChanged.length > 0 || reachChanged.length > 0)('com o mapa de hoje, quase todas as pedras da caverna (156 das 159) entram', () => {
+    expect(nearRocks).toBeGreaterThanOrEqual(150);
+  });
+
   it('o quanto cada um vem para a câmera: o do tipo, ou o padrão', () => {
     const { list } = boardProps([{ kind: 'oferenda', x: 1, y: 1 }, { kind: 'caldeirao', x: 2, y: 2 }], { x0: 0, y0: 0, x1: 9, y1: 9 }, () => paint);
     expect(list.map((p) => p.push)).toEqual([BOARD_PUSH_DEFAULT, BOARD_PUSH.caldeirao]);
@@ -176,19 +224,79 @@ describe('os objetos em quadro da Toca 3D', () => {
     expect(grow({ x0: 300, y0: 300, x1: 400, y1: 400 }, 100, { w: 1000, h: 1000 })).toEqual({ x0: 200, y0: 200, x1: 500, y1: 500 });
   });
 
-  // os objetos em volta da Toca que a câmera alcança: cada tipo precisa de um desenho do 2.5D (small.<tipo> em world/),
-  // senão some quando o 3D liga. A Pedra Ancestral (props.js, pintada pela própria peça do mundo) fica a uns 19 m de lado
-  // da porta da Toca: fora da tela; está no caderno (docs/ARTE.md) como o que falta
-  const KNOWN_GAPS = new Set(['pedra']);
+  it('num mapa que não é quadrado (o da caverna, 66 × 54 m), cada lado da folga para no seu limite', () => {
+    // (com a largura e a altura trocadas, o chão grosso e as pedras paravam a 54 m do oeste: o lado leste da Toca, que
+    // vai até 63 m, ficava sem as pedras; a 5ª verificação, 23/12, viu os testes de mapa quadrado deixarem passar)
+    const G = grow({ x0: 3700, y0: 200, x1: 6300, y1: 2000 }, NEAR, { w: 6600, h: 5400 });
+    expect(G).toEqual({ x0: 3700 - NEAR, y0: 0, x1: 6600, y1: 2000 + NEAR });
+    // pedras inventadas nos cantos da folga entram (as do canto leste da Toca também); um passo para fora, não
+    const inG = ([x, y]: number[]) => x >= G.x0 && x <= G.x1 && y >= G.y0 && y <= G.y1;
+    expect([[G.x0, 0], [6600, 0], [G.x0, G.y1], [6600, G.y1], [6250, 1900]].every(inG)).toBe(true);
+    expect([[G.x0 - 50, 1000], [6000, G.y1 + 50]].some(inG)).toBe(false);
+  });
+
+  // os objetos em volta da Toca que a câmera alcança: cada tipo precisa de um desenho do 2.5D (small.<tipo> em world/)
+  // que dê para virar quadro, senão some quando o 3D liga. No caderno (docs/ARTE.md) como o que falta: a Pedra Ancestral
+  // (props.js, pintada pela própria peça do mundo), a uns 19 m de lado da porta da Toca, fora da tela; e o Véu (redesenhado
+  // a cada quadro, `live`: o boardProps deixa de fora), a 28 m, que só um monitor ultralargo alcança
+  const KNOWN_GAPS = new Set(['pedra', 'cortina-veu']);
   const worldDir = new URL('../prototipos/pindorama-25d/js/world/', import.meta.url);
   const worldSource = readdirSync(worldDir)
     .filter((f) => f.endsWith('.js'))
     .map((f) => readFileSync(new URL(f, worldDir), 'utf8'))
     .join('\n');
-  const painted = (kind: string) => worldSource.includes(`small.${kind} = {`) || worldSource.includes(`small['${kind}'] = {`);
+  /** O texto do desenho `small.<tipo> = { … }` do 2.5D, até o fecho dele (na mesma margem do começo), ou null. */
+  const definition = (kind: string, source = worldSource) => {
+    for (const head of [`small.${kind} = {`, `small['${kind}'] = {`]) {
+      const i = source.indexOf(head);
+      if (i < 0) continue;
+      const indent = source.slice(source.lastIndexOf('\n', i) + 1, i);
+      const j = source.indexOf(`\n${indent}};`, i);
+      return source.slice(i, j < 0 ? undefined : j);
+    }
+    return null;
+  };
+  const LIVE = /\n\s*live\s*[(:]/;
+  /** Tem desenho que vira quadro: o do 2.5D, sem ser o redesenhado a cada quadro (`live`; boardProps deixa de fora). */
+  const painted = (kind: string, source = worldSource) => {
+    const text = definition(kind, source);
+    return text !== null && !LIVE.test(text);
+  };
+  /** Por que cada um dos que faltam fica de fora hoje (o caderno diz o mesmo): mudou no 2.5D? Só avisa. */
+  const gapNow = (kind: string) => {
+    const text = definition(kind);
+    return text === null ? 'sem desenho' : LIVE.test(text) ? 'redesenhado a cada quadro' : 'com desenho';
+  };
+  const GAP_WHY: Record<string, string> = { pedra: 'sem desenho', 'cortina-veu': 'redesenhado a cada quadro' };
+  const gapsChanged = Object.keys(GAP_WHY)
+    .filter((k) => gapNow(k) !== GAP_WHY[k])
+    .map((k) => `${k}: era "${GAP_WHY[k]}", agora "${gapNow(k)}"`);
+  if (gapsChanged.length) console.warn(`Teste 3D: o que falta no 3D mudou no 2.5D (PEDIDO PARA [arte]: conferir KNOWN_GAPS e o caderno):\n  ${gapsChanged.join('\n  ')}`);
   const near = boardProps(map.props, grow(R, NEAR, map), () => paint).list;
   const unpainted = [...new Set(near.map((p) => p.d.kind))].filter((k) => !KNOWN_GAPS.has(k) && !painted(k));
   if (unpainted.length) console.warn(`Teste 3D: perto da Toca, sem desenho do 2.5D (somem no 3D; PEDIDO PARA [arte]): ${unpainted.join(', ')}`);
+
+  it('a regra do quadro, num desenho de mentira: o redesenhado a cada quadro (`live`) não vira quadro; o pintado uma vez, sim', () => {
+    const source = [
+      "  small['cortina-veu'] = {",
+      '    box(d) {',
+      '      return d;',
+      '    },',
+      '    live(ctx, cam, d, t) {},',
+      '  };',
+      '  small.barril = {',
+      '    paint(ctx) {},',
+      '  };',
+      '  small.menir = {',
+      '    live: (ctx) => ctx,',
+      '  };',
+    ].join('\n');
+    expect(painted('cortina-veu', source)).toBe(false);
+    expect(painted('menir', source)).toBe(false);
+    // (o desenho do barril para no fecho dele: o `live` do menir, logo depois, não conta)
+    expect(painted('barril', source)).toBe(true);
+    expect(painted('oferenda', source)).toBe(false);
+  });
 
   it.skipIf(unpainted.length > 0 || mapChanged.length > 0)('todo tipo de objeto perto da Toca tem desenho do 2.5D para o quadro', () => {
     expect(near.length).toBeGreaterThan(0);

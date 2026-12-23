@@ -64,15 +64,17 @@ export function fireFall(d, half = LIGHT.uFireHalf.value, R = LIGHT.uFireR.value
 }
 
 /**
- * O tom do escuro do 2.5D nesta hora (sRGB, 0 a 1): o do escuro da caverna, rgb(4, 14, 18), e o da noite, rgb(6, 12,
- * 34), cada um com o peso que o 2.5D dá a ele (view.js, _drawAtmosphere: min(0,7; escuro × 1,15) e min(0,78; noite ×
- * 0,78), só a partir de 0,01). A parte da camada que passa desse tom é brilho (luz3d: darken).
+ * O tom do escuro do 2.5D nesta hora (sRGB, 0 a 1): o do escuro da caverna, rgb(4, 14, 18), com alfa a = min(0,7;
+ * escuro × 1,15), e o da noite, rgb(6, 12, 34), com alfa n = min(0,78; noite × 0,78), cada um só a partir de 0,01
+ * (view.js, _drawAtmosphere). A noite é pintada POR CIMA do escuro (source-over): na camada, a cor dela pesa n e a do
+ * escuro a·(1 − n), e o tom (a cor sobre o alfa) leva a noite com o peso n / (n + a·(1 − n)). A parte da camada que
+ * passa desse tom é brilho (luz3d: darken).
  */
 export function darkTint(atm, out = [0, 0, 0]) {
   const dark = (atm && atm.dark) || 0, night = (atm && atm.night) || 0;
   const a = dark >= 0.01 ? Math.min(0.7, dark * 1.15) : 0;
   const n = night >= 0.01 ? Math.min(0.78, night * 0.78) : 0;
-  const w = n / (a + n || 1);
+  const w = n > 0 ? n / (n + a * (1 - n)) : 0;
   out[0] = (4 + 2 * w) / 255;
   out[1] = (14 - 2 * w) / 255;
   out[2] = (18 + 16 * w) / 255;

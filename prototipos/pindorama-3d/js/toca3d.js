@@ -56,10 +56,11 @@ function smooth(a, b, x) {
 
 // ---------------------------------------------------------------- o que entra no 3D
 /**
- * Até onde o 3D monta as pedras e os objetos em volta da Toca (cm): o que a câmera alcança com o herói lá dentro (no
- * celular em pé, uns 18 m na diagonal da tela). O chão grosso vai mais longe (30 m).
+ * Até onde o 3D monta o chão grosso, as pedras e os objetos em volta da Toca (cm): o que a câmera alcança com o herói lá
+ * dentro, também no PC largo com o zoom mais longe e os Olhos de Gavião. (Com 20 m, a 3ª revisão, 23/12, viu as pedras
+ * da parede oeste do Salão sumirem na beirada da tela; com 30 m, 156 das 159 pedras do mapa, 40 triângulos cada.)
  */
-export const NEAR = 2000;
+export const NEAR = 3000;
 /**
  * Quanto o quadro de cada objeto vem para a câmera (cm), para ele não entrar na pedra de trás; os outros tipos (os
  * menires, as oferendas e as pedrinhas perto da Toca), `BOARD_PUSH_DEFAULT`. As pedras (`rocha`) são 3D, nunca quadro.
@@ -119,8 +120,10 @@ export function propCenter(d) {
 const inside = (p, R) => p.x >= R.x0 && p.x <= R.x1 && p.y >= R.y0 && p.y <= R.y1;
 /**
  * Os objetos do mapa que vão em quadro no 3D: os de `props` dentro de `R` que o 2.5D sabe pintar (`find(kind)` dá o
- * desenho dele, com `paint` e `box`), menos as pedras. Devolve { list: [{ d, fl, x, y, push }], missing: [tipos sem
- * desenho] } (os que faltam não aparecem no 3D: o teste3d-toca avisa).
+ * desenho dele, com `paint` e `box`), menos as pedras. Os que o 2.5D redesenha a cada quadro (`live`, como o Véu, a
+ * 28 m da Toca) também ficam de fora: o quadro deles sairia vazio, e repintar o Véu (5 × 6 m) a cada quadro custaria
+ * MB de textura subindo por quadro. Devolve { list: [{ d, fl, x, y, push }], missing: [tipos sem desenho] } (os que
+ * faltam não aparecem no 3D: o teste3d-toca avisa).
  */
 export function boardProps(props, R, find) {
   const list = [], missing = new Set();
@@ -129,8 +132,8 @@ export function boardProps(props, R, find) {
     const c = propCenter(d);
     if (!R || !inside(c, R)) continue;
     const fl = find(d.kind);
-    if (!fl || !fl.paint || !fl.box) {
-      missing.add(d.kind);
+    if (!fl || !fl.paint || !fl.box || fl.live) {
+      missing.add(fl && fl.live ? `${d.kind} (a cada quadro)` : d.kind);
       continue;
     }
     list.push({ d, fl, x: c.x, y: c.y, push: BOARD_PUSH[d.kind] ?? BOARD_PUSH_DEFAULT });
@@ -471,7 +474,7 @@ export function bakeFireShadow(renderer, casters, firePos, size) {
 /**
  * Monta o palco da caverna: { group, rocks, rockMeshes, casters, rect, floorRect, dispose }. `opts.fine` = px por cm do
  * chão fino (PC 1,2, celular 0,92) e `opts.fineMax` o lado máximo de cada pedaço dele (px). As pedras: as da Toca e as
- * até NEAR em volta (115 das 159 do mapa, 40 triângulos cada), numa malha só.
+ * até NEAR em volta (156 das 159 do mapa, 40 triângulos cada), numa malha só.
  */
 export function buildToca(PD, view, opts = {}) {
   const map = view.map;
@@ -480,8 +483,9 @@ export function buildToca(PD, view, opts = {}) {
   const group = new THREE.Group();
   const t0 = performance.now();
   // o chão: fino na Toca (com 1 m de folga) e grosso em volta, um pouco abaixo (onde o fino cobre, ele ganha)
+  // (os objetos do mundo, world.js: as sombras do sol no chão saem deles; sem a lista, o chão fica sem nenhuma, e avisa)
   const props = (view.world && view.world.props) || [];
-  const clampR = (r) => ({ x0: Math.max(0, r.x0), y0: Math.max(0, r.y0), x1: Math.min(map.w, r.x1), y1: Math.min(map.h, r.y1) });
+  if (view.world && !Array.isArray(view.world.props)) console.warn('teste 3D: o mundo do 2.5D não tem a lista dos objetos (world.props): o chão do 3D fica sem as sombras do sol');
   const floorRect = rect ? fineRect(map, rect) : null;
   const floorMats = [];
   const mk = (sun) => (tex) => {
@@ -489,14 +493,16 @@ export function buildToca(PD, view, opts = {}) {
     floorMats.push(m);
     return m;
   };
-  // o grosso (o resto do mapa em volta, longe do fogo) com as sombras do sol pintadas, como o 2.5D; só até 30 m da Toca
+  // o grosso (o resto do mapa em volta, longe do fogo) com as sombras do sol pintadas, como o 2.5D; só até NEAR da Toca
   // (mais longe a câmera não chega com o herói lá dentro)
   const jobs = [];
-  const near = rect ? clampR({ x0: rect.x0 - 3000, y0: rect.y0 - 3000, x1: rect.x1 + 3000, y1: rect.y1 + 3000 }) : { x0: 0, y0: 0, x1: map.w, y1: map.h };
+  const near = rect ? grow(rect, NEAR, map) : { x0: 0, y0: 0, x1: map.w, y1: map.h };
   const coarse = floorTilesLazy(PD, map, props, near, opts.coarse || 0.12, 2048, mk(null), 1);
   coarse.group.position.y = -1.5;
   for (const m of coarse.group.children) m.renderOrder = ORDER.coarse;
   group.add(coarse.group);
+  // (cada tarefa diz de qual chão é: o preparo trata o grosso e o fino à parte, view3d.js)
+  for (const j of coarse.jobs) j.floor = 'grosso';
   jobs.push(...coarse.jobs);
   const back = backdrop();
   group.add(back);
@@ -512,6 +518,7 @@ export function buildToca(PD, view, opts = {}) {
     const fine = floorTilesLazy(PD, map, [], floorRect, opts.fine || 1, opts.fineMax || 2048, mk({ tex: sunTex, R: floorRect }), 2);
     for (const m of fine.group.children) m.renderOrder = ORDER.fine;
     group.add(fine.group);
+    for (const j of fine.jobs) j.floor = 'fino';
     jobs.push(...fine.jobs);
   }
   const tFloor = performance.now();

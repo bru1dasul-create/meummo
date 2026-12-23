@@ -1501,9 +1501,10 @@ noite e dia (lendas da noite), montarias, casas de jogadores.
       os objetos pintados pelo 2.5D), o fogo do caldeirão iluminando com sombra (pedras, chão e bonecos), o escuro, a
       névoa e a noite com a camada do 2.5D (o fogo abre até 77%; `?escuro=igual` = a regra literal), a "janela" nas
       pedras e estantes, a sombra embaixo de cada boneco, a câmera girando (as pedras da frente abaixam), qualidade
-      `?q3d=` com descida automática. Depois de duas revisões adversariais (33 achados corrigidos), no celular com 2
-      jogadores: 22 chamadas de desenho, 62 mil triângulos, 13 programas e 29 MB de texturas (as metas: 30, 150 mil, 16 e
-      32); o 3D se prepara aos poucos a 15 m da Toca (detalhes no `ARTE.md`, "Teste 3D, etapa 2").
+      `?q3d=` com descida automática. Depois de quatro revisões adversariais (e a verificação da 4ª), no celular com 1 jogador: 17 chamadas de
+      desenho, 41 mil triângulos, 13 programas e 30 MB de texturas (as metas: 30, 150 mil, 16 e 32; com 2 jogadores, 21
+      chamadas e 64 mil triângulos); o 3D se prepara aos poucos a 15 m da Toca, o pesado só com o herói parado ou na
+      porta (detalhes no `ARTE.md`, "Teste 3D, etapa 2").
       **Parada 2:** "a Toca 3D é claramente mais bonita E roda a 30+ quadros por segundo, não menos que o 2.5D, no
       celular do dono?" (na luta de noite com a Cuca: `?2d&fps` e depois `?3d&fps`) — esperando o dono.
     - [ ] **[arte]** Etapa 3: a Cuca em 3D (ou "em cartaz", a escolha do dono na parada 2) e a página de comparação

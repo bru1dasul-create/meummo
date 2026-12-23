@@ -132,11 +132,25 @@ describe('o escuro do 2.5D no 3D', () => {
     expect(tintOf({ dark: 0.82, night: 0.009 })).toEqual([4, 14, 18]);
   });
 
-  it('o tom de noite: o da noite pesa pelo alfa dele', () => {
+  // a camada do 2.5D como o canvas faz: o escuro da caverna (alfa a) e, por cima, a noite (alfa n), source-over; o tom
+  // é a cor sobre o alfa (sem a parte que passa dele, que é o brilho)
+  const layerTone = (dark: number, night: number) => {
+    const a = dark >= 0.01 ? Math.min(0.7, dark * 1.15) : 0;
+    const n = night >= 0.01 ? Math.min(0.78, night * 0.78) : 0;
+    const cave = [4, 14, 18], sky = [6, 12, 34];
+    const alpha = n + a * (1 - n);
+    return cave.map((c, i) => (alpha > 0 ? (sky[i] * n + c * a * (1 - n)) / alpha : c));
+  };
+  it('o tom de noite: o da camada que o 2.5D pinta (a noite por cima do escuro da caverna)', () => {
     expect(tintOf({ dark: 0, night: 1 })).toEqual([6, 12, 34]);
-    // caverna (0,7) e noite (0,78): w = 0,78 / 1,48
-    const w = 0.78 / (0.7 + 0.78);
-    expect(tintOf({ dark: 0.82, night: 1 })).toEqual([4 + 2 * w, 14 - 2 * w, 18 + 16 * w].map((v) => Math.round(v * 100) / 100));
+    // a Toca de noite (caverna 0,7 e noite 0,78): a noite pesa 0,78 / (0,78 + 0,7 × 0,22) = 0,835
+    expect(tintOf({ dark: 0.82, night: 1 })).toEqual(layerTone(0.82, 1).map((v) => Math.round(v * 100) / 100));
+    expect(tintOf({ dark: 0.82, night: 1 })[2]).toBeCloseTo(18 + 16 * (0.78 / (0.78 + 0.7 * 0.22)), 1);
+    // no meio (o anoitecer, um escuro fraco) também
+    for (const [dark, night] of [[0.82, 0.3], [0.82, 0.6], [0.3, 0.2], [0.05, 0.9], [0.5, 0.012]]) {
+      const want = layerTone(dark, night);
+      tintOf({ dark, night }).forEach((v: number, i: number) => expect(v).toBeCloseTo(want[i], 1));
+    }
   });
 
   it('sem escuro nenhum (ou sem a hora), o da caverna', () => {

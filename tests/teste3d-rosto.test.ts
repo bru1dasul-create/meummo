@@ -1,6 +1,7 @@
 // O teste 3D (prototipos/pindorama-3d/, da [arte]): os olhos e as sobrancelhas do Birim 3D ficam por cima da pele do
 // rosto, à vista. Em 18/12 a revisão antes da main achou os dois enterrados dentro da cabeça, vistos de qualquer lado:
-// o raio que acha a pele não enxergava a camada dos bonecos (FIG_LAYER) e caía num valor fixo, bem para dentro.
+// o raio que acha a pele não enxergava a camada dos bonecos (FIG_LAYER) e caía num valor fixo, bem para dentro. Em 23/12
+// (3ª revisão da etapa 2), de novo, depois de aproximar o zoom: o casco da cabeça ganha detalhe e o rosto era o do velho.
 
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -28,8 +29,7 @@ const unit = (a: GamePoint): GamePoint => {
 };
 
 /** Uma cabeça no mundo, como a `headBase` da view3d.js: virada para um lado qualquer e um pouco inclinada. */
-function headFrame(hs: number) {
-  const yaw = 0.7, tilt = 0.3;
+function headFrame(hs: number, yaw = 0.7, tilt = 0.3) {
   const f = unit({ x: Math.cos(yaw) * Math.cos(tilt), y: Math.sin(yaw) * Math.cos(tilt), z: -Math.sin(tilt) });
   const up = { x: 0, y: 0, z: 1 };
   const dotUp = f.x * up.x + f.y * up.y + f.z * up.z;
@@ -39,10 +39,13 @@ function headFrame(hs: number) {
   return { r, f, u, hs, at: (x: number, y: number, z: number) => add(add(add(o, r, x * hs), f, y * hs), u, z * hs) };
 }
 
-/** O casco da cabeça como o jogo monta (as esferas do modelo, sem as à parte), na camada dos bonecos. */
-function headHull(model: Model, H: ReturnType<typeof headFrame>) {
-  const balls = model.HEAD.spheres.filter((s) => !s.apart).map((s) => ({ c: toThree(H.at(s.p[0], s.p[1], s.p[2])), r: s.r * H.hs }));
-  const mesh = new THREE.Mesh(hullGeometry(balls), new THREE.MeshBasicMaterial());
+/** As bolas da cabeça como o jogo monta (as esferas do modelo, sem as à parte). */
+const headBalls = (model: Model, H: ReturnType<typeof headFrame>) =>
+  model.HEAD.spheres.filter((s) => !s.apart).map((s) => ({ c: toThree(H.at(s.p[0], s.p[1], s.p[2])), r: s.r * H.hs }));
+
+/** O casco da cabeça (no detalhe `detail`, ou no de sempre), na camada dos bonecos. */
+function headHull(model: Model, H: ReturnType<typeof headFrame>, detail?: number) {
+  const mesh = new THREE.Mesh(hullGeometry(headBalls(model, H), detail), new THREE.MeshBasicMaterial());
   mesh.layers.set(FIG_LAYER);
   return mesh;
 }
@@ -89,6 +92,32 @@ describe('o rosto do Birim 3D', () => {
     const faceY = head.faceY as { eye: number; brow: number };
     expect(Math.abs(faceY.eye - skinY(B, E.x, E.z))).toBeLessThan(3);
     expect(Math.abs(faceY.brow - skinY(B, E.x * 1.02, E.z + 3.4))).toBeLessThan(3);
+  });
+
+  it('o casco da cabeça mudou (o zoom subiu o detalhe): o rosto é achado de novo e os olhos seguem à vista', () => {
+    // (de vários lados: o casco grosso fica um pouco para dentro do fino, mais ou menos conforme o giro)
+    for (const yaw of [0, 0.5, 1.1, 1.9, 2.6, 3.3, 4.2, 5.1]) {
+      for (const tilt of [-0.2, 0.1, 0.35]) {
+        const H = headFrame(B.headScale, yaw, tilt);
+        // o jogo troca a geometria na mesma malha (Figure3D.meshOf)
+        const mesh = headHull(B, H, 0);
+        const head = new HeadExtras3D(light, birim);
+        head.update(H, mesh, B, {});
+        const coarse = head.faceY;
+        expect(coarse).not.toBeNull();
+        mesh.geometry = hullGeometry(headBalls(B, H), 1);
+        head.update(H, mesh, B, {});
+        expect(head.faceY, 'achado de novo').not.toBe(coarse);
+        head.group.updateMatrixWorld(true);
+        mesh.updateMatrixWorld(true);
+        [-1, 1].forEach((sx, i) => {
+          const eye = firstHit(H, sx * E.x, E.z, [mesh, head.whites[i], head.irises[i]]);
+          expect(eye.object === head.whites[i] || eye.object === head.irises[i], `o olho à vista (giro ${yaw}, inclinação ${tilt})`).toBe(true);
+          const brow = firstHit(H, sx * E.x * 1.02, E.z + 3.4, [mesh, head.brows[i]]);
+          expect(brow.object === head.brows[i], 'a sobrancelha à vista').toBe(true);
+        });
+      }
+    }
   });
 
   it('sem achar o casco, não guarda nada e usa a pele das esferas até achar', () => {

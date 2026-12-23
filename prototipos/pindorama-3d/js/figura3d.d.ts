@@ -29,8 +29,15 @@ export class Figure3D {
   tris: number;
   pieces: Map<string, { g: THREE.BufferGeometry; m: THREE.Matrix4; ref: THREE.Vector3[]; radii: number[]; detail: number; on: boolean; shapes: unknown[] }>;
   setInkWidth(cm: number): void;
-  /** Devolve se todos os cascos ficaram prontos (com `deadline`, os que faltam ficam para a próxima vez). */
-  update(parts: Part[], pxPerCm?: number, deadline?: number): boolean;
+  /** Quantos cascos o último `buildSome` fez. */
+  made: number;
+  /** Encaixa a pose do quadro (refaz o casco do pedaço que mudou de forma) e junta tudo numa malha. */
+  update(parts: Part[], pxPerCm?: number): void;
+  /**
+   * A preparação: faz os cascos que faltam até o relógio passar do `deadline`, sem encaixar nem juntar (`force`: ao menos
+   * um antes de olhar o relógio). Devolve se não falta nenhum.
+   */
+  buildSome(parts: Part[], pxPerCm?: number, deadline?: number, force?: boolean): boolean;
   meshOf(key: string): THREE.Mesh | null;
   dispose(): void;
 }

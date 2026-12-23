@@ -442,6 +442,9 @@ export class Figure3D {
       this.group.add(m);
     }
     this._loose = new Map();
+    /** Os pedaços que não deram casco na preparação (chave → as bolas): não tenta de novo a cada vez. */
+    this._noHull = new Map();
+    this.made = 0;
   }
   setInkWidth(cm) {
     this.mats.ink.uniforms.uW.value = cm;
@@ -449,20 +452,16 @@ export class Figure3D {
   /**
    * `pxPerCm`: quantos pontos da tela WebGL cada cm ocupa agora (zoom × densidade), para o nível da esfera de cada
    * pedaço (detailFor). Um pedaço só é refeito por isso quando precisa de MAIS detalhe (o zoom aumentou): diminuir o
-   * zoom não refaz nada. `deadline` (o relógio do performance.now, em ms): passou dele, os cascos que faltam ficam para a
-   * próxima vez (a preparação do 3D monta o boneco aos poucos, sem travar o quadro; o pedaço ainda sem o casco novo
-   * some até lá). Devolve se ficou tudo pronto.
+   * zoom não refaz nada. (A preparação do 3D, que não pode travar o quadro, monta pelo `buildSome`.)
    */
-  update(parts, pxPerCm, deadline = Infinity) {
+  update(parts, pxPerCm) {
     const seen = new Set();
-    let pending = false;
     for (const p of parts) {
       seen.add(p.key);
       let pc = this.pieces.get(p.key);
       const centers = p.balls.map((b) => b.c);
-      const radii = p.balls.map((b) => b.r);
       const detail = detailFor(p.balls, pxPerCm);
-      const sameBalls = (e) => e.ref.length === centers.length && e.detail >= detail && radii.every((r, i) => Math.abs(r - e.radii[i]) < 0.05);
+      const sameBalls = (e) => this._fits(e, p.balls, detail);
       let fit = null;
       let why = 'novo';
       if (pc) {
@@ -491,31 +490,11 @@ export class Figure3D {
           fit = f2;
         }
       }
-      if (!fit && performance.now() > deadline) {
-        pending = true;
-        if (pc) pc.on = false;
-        continue;
-      }
       if (!fit) {
-        const tag = `${p.key} ${why}`;
-        this.why.set(tag, (this.why.get(tag) || 0) + 1);
-        const g = hullGeometry(p.balls, detail);
         // (sem casco: o pedaço fica como estava)
-        if (!g) continue;
-        this.rebuilds++;
-        if (!pc) {
-          pc = { g, m: new THREE.Matrix4(), tones: null, ref: [], radii: [], detail, q: null, on: true, shapes: [] };
-          this.pieces.set(p.key, pc);
-        } else {
-          pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii, detail: pc.detail });
-          while (pc.shapes.length > KEEP_SHAPES) pc.shapes.shift().g.dispose();
-          pc.g = g;
-        }
-        pc.ref = centers.map((c) => c.clone());
-        pc.radii = radii.slice();
-        pc.detail = detail;
-        pc.q = null;
-        pc.m.identity();
+        const made = this._rebuild(p, pc, detail, why);
+        if (!made) continue;
+        pc = made;
       } else {
         pc.q = fit.q;
         pc.m.compose(fit.t, fit.q, ONE);
@@ -526,7 +505,62 @@ export class Figure3D {
     // o que não veio neste quadro (ex.: a franja virada para trás) some, sem apagar
     for (const [key, pc] of this.pieces) if (!seen.has(key)) pc.on = false;
     this._pack();
-    return !pending;
+  }
+  /**
+   * A preparação do 3D (sem desenhar nada): faz os cascos que faltam para estas `parts`, um por vez, até o relógio
+   * (performance.now, ms) passar do `deadline`. Não encaixa nem junta (o 1º quadro de verdade faz isso, na pose dele):
+   * um pedaço que já tem o casco das mesmas bolas conta como pronto, então cada vez só custa os cascos novos, com a pose
+   * mudando ou não. `force`: faz ao menos um antes de olhar o relógio (a preparação sempre anda, também no aparelho em
+   * que o prazo já venceu antes). `made`: quantos fez agora. Devolve se não falta nenhum. (Achado da 3ª revisão, 23/12:
+   * refazer a pose a cada vez, andando, podia nunca acabar num celular lento.)
+   */
+  buildSome(parts, pxPerCm, deadline = Infinity, force = false) {
+    this.made = 0;
+    for (const p of parts) {
+      const detail = detailFor(p.balls, pxPerCm);
+      const pc = this.pieces.get(p.key);
+      if (pc && (this._fits(pc, p.balls, detail) || pc.shapes.some((e) => this._fits(e, p.balls, detail)))) continue;
+      const tag = `${p.balls.length}|${detail}|${p.balls.map((b) => b.r.toFixed(2)).join(',')}`;
+      if (this._noHull.get(p.key) === tag) continue;
+      if ((this.made > 0 || !force) && performance.now() > deadline) return false;
+      const made = this._rebuild(p, pc, detail, pc ? 'preparo' : 'novo');
+      if (!made) {
+        // (sem casco para estas bolas: não tenta de novo a cada vez)
+        this._noHull.set(p.key, tag);
+        continue;
+      }
+      made.tones = tonesOf(p.mat);
+      // (fica escondido até o 1º encaixe de verdade)
+      made.on = false;
+      this.made++;
+    }
+    return true;
+  }
+  /** O casco `e` serve para estas bolas: o mesmo tanto, os mesmos raios e o detalhe pedido (ou mais). */
+  _fits(e, balls, detail) {
+    return e.ref.length === balls.length && e.detail >= detail && balls.every((b, i) => Math.abs(b.r - e.radii[i]) < 0.05);
+  }
+  /** Faz o casco novo do pedaço `p` (guardando o velho entre as formas). null se não der casco. */
+  _rebuild(p, pc, detail, why) {
+    const tag = `${p.key} ${why}`;
+    this.why.set(tag, (this.why.get(tag) || 0) + 1);
+    const g = hullGeometry(p.balls, detail);
+    if (!g) return null;
+    this.rebuilds++;
+    if (!pc) {
+      pc = { g, m: new THREE.Matrix4(), tones: null, ref: [], radii: [], detail, q: null, on: true, shapes: [] };
+      this.pieces.set(p.key, pc);
+    } else {
+      pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii, detail: pc.detail });
+      while (pc.shapes.length > KEEP_SHAPES) pc.shapes.shift().g.dispose();
+      pc.g = g;
+    }
+    pc.ref = p.balls.map((b) => b.c.clone());
+    pc.radii = p.balls.map((b) => b.r);
+    pc.detail = detail;
+    pc.q = null;
+    pc.m.identity();
+    return pc;
   }
   /** Junta os pedaços visíveis numa geometria só, já na pose (pontos e normais no mundo, os 3 tons em cada ponto). */
   _pack() {
@@ -538,7 +572,7 @@ export class Figure3D {
       nv += pc.g.attributes.position.count;
       ni += pc.g.index.count;
     }
-    // (também sem nenhum pedaço ainda: a montagem aos poucos pode não ter feito casco nenhum na 1ª vez)
+    // (também sem nenhum pedaço ainda: sem nada para juntar, a malha cresce do mesmo jeito e fica vazia)
     if (!this.capV || nv > this.capV || ni > this.capI) this._grow(Math.ceil(nv * 1.3) + 64, Math.ceil(ni * 1.3) + 192);
     const geo = this.mesh.geometry;
     const P = geo.attributes.position.array, N = geo.attributes.normal.array;
@@ -712,8 +746,9 @@ export class HeadExtras3D {
     this.inst.frustumCulled = false;
     this.inst.layers.set(FIG_LAYER);
     this.group.add(this.inst);
-    /** Onde os olhos e as sobrancelhas encostam no rosto (unidades da cabeça), achado uma vez pelo raio. */
+    /** Onde os olhos e as sobrancelhas encostam no rosto (unidades da cabeça), achado pelo raio; e em que casco. */
     this.faceY = null;
+    this._faceGeo = null;
   }
   setInkWidth(cm) {
     this.capInk.uniforms.uW.value = cm;
@@ -753,8 +788,11 @@ export class HeadExtras3D {
       const x = 0, z = 11.2, y = capSurface(x, z);
       place(this.bridge, P(x, y, z).addScaledVector(capNormal(x, y, z), 0.6 * hs), R, U, capNormal(x, y, z), 1.7 * hs, 0.7 * hs, 0.6 * hs);
     }
-    // olhos e sobrancelhas: onde o raio vindo da frente bate no casco da cabeça (uma vez; depois, nos eixos dela)
+    // olhos e sobrancelhas: onde o raio vindo da frente bate no casco da cabeça (uma vez para cada casco; depois, nos
+    // eixos dela). O casco muda com o zoom (o detalhe sobe: a pele avança até meia unidade) e a 3ª revisão (23/12) achou
+    // os olhos enterrados no casco novo, com o rosto do velho
     const E = MDL.HEAD.eye;
+    if (headMesh && headMesh.geometry !== this._faceGeo) this.faceY = null;
     if (!this.faceY && headMesh) {
       headMesh.updateMatrixWorld(true);
       const ray = new THREE.Raycaster();
@@ -769,7 +807,10 @@ export class HeadExtras3D {
       };
       const eye = hitY(E.x, E.z), brow = hitY(E.x * 1.02, E.z + 3.4);
       // (sem batida, não guarda: tenta de novo no próximo quadro)
-      if (eye !== null && brow !== null) this.faceY = { eye, brow };
+      if (eye !== null && brow !== null) {
+        this.faceY = { eye, brow };
+        this._faceGeo = headMesh.geometry;
+      }
     }
     // (até achar: a pele das esferas da cabeça, a mesma conta do rosto do 2.5D — birim.js, faceY)
     const fy = this.faceY || { eye: skinY(MDL, E.x, E.z), brow: skinY(MDL, E.x * 1.02, E.z + 3.4) };

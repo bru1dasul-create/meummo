@@ -81,8 +81,16 @@ const NEEDS: Record<string, string[]> = {
   ],
   // o Birim: a copa do boné (CAP), os olhos, a cabeça menor e mais alta, as cores das lentes e da bermuda
   'prototipos/pindorama-25d/js/character/birim.js': ['const CAP = {', 'CAP.n =', 'CAP.d =', 'PD.models.birim = {', 'eye: {', 'headScale', 'headDrop', 'lens:', 'denim:'],
-  // a câmera: o 3D gira a câmera trocando estas contas (camera3d.js)
-  'prototipos/pindorama-25d/js/core/iso.js': ['    p(', '    sx(', '    sy(', '    pDir(', '    depth(', '    groundAt(', '    groundDir(', '    groundMatrix(', '    wallMatrix(', '    screenToGround(', 'toCamera', 'lightScreen', '    follow('],
+  // a câmera: o 3D gira a câmera trocando estas contas (camera3d.js); o chão do 3D desfaz a groundMatrix (chao3d.js,
+  // floorMatrix: a conta vale para esta linha, tal e qual)
+  'prototipos/pindorama-25d/js/core/iso.js': [
+    '    p(', '    sx(', '    sy(', '    pDir(', '    depth(', '    groundAt(', '    groundDir(', '    groundMatrix(', '    wallMatrix(', '    screenToGround(', 'toCamera', 'lightScreen', '    follow(',
+    '  const K = Math.SQRT1_2;',
+    'return [K * z, K * this.sinP * z, -K * z, K * this.sinP * z, ox * s, oy * s];',
+    'PD.IsoCamera = IsoCamera;',
+  ],
+  // a lista dos objetos do mundo (toca3d.js: as sombras do sol no chão do 3D saem dela)
+  'prototipos/pindorama-25d/js/world/world.js': ['this.props = '],
   // o chão (chao3d.js): o pintor do 2.5D pinta visto de cima, e as sombras do sol saem na cor dele numa máscara à parte
   'prototipos/pindorama-25d/js/world/ground.js': [
     'Ground.prototype._paintShapes = function (ctx, view)',

@@ -3,7 +3,7 @@
 // celular e somavam 87% dos triângulos (78 mil por boneco). Agora a esfera de cada bola tem 12, 42 ou 162 pontos pelo
 // tamanho dela na tela; um pedaço só é refeito por isso quando o zoom aumenta (diminuir não refaz nada). E a preparação
 // monta o boneco aos poucos (um prazo por quadro, sem travar o 2.5D): a 2ª revisão (23/12) achou o Birim inteiro num
-// quadro só, uns 36 ms aqui.
+// quadro só, uns 36 ms aqui; a 3ª, que refazer a pose a cada vez podia nunca acabar num celular lento, andando.
 
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
@@ -74,6 +74,9 @@ describe('o boneco 3D montado aos poucos (a preparação)', () => {
     balls: [ball(i * 30, 0, 100, 6), ball(i * 30, 0, 80, 5)],
     mat: { base: '#c08060' },
   }));
+  /** A mesma lista com a pose mudada (andando): tudo 7 cm para o lado e a 2ª bola de cada pedaço dobrada. */
+  const walked = (k: number) =>
+    parts.map((p) => ({ ...p, balls: p.balls.map((b, j) => ball(b.c.x + 7 * k, b.c.y + (j ? 4 * k : 0), b.c.z, b.r)) }));
   const make = () => {
     const mats = mergedMaterials(new THREE.Vector3(0, 1, 0));
     return { mats, fig: new Figure3D(mats) };
@@ -84,45 +87,76 @@ describe('o boneco 3D montado aos poucos (a preparação)', () => {
     mats.ink.dispose();
   };
 
-  it('com o prazo já vencido não monta nada (e não quebra: a malha fica vazia)', () => {
+  it('com o prazo já vencido e sem forçar não monta nada (e não quebra: a malha fica vazia)', () => {
     const f = make();
-    expect(f.fig.update(parts, 1, 0)).toBe(false);
+    expect(f.fig.buildSome(parts, 1, 0)).toBe(false);
     expect(f.fig.rebuilds).toBe(0);
+    expect(f.fig.made).toBe(0);
     expect(f.fig.tris).toBe(0);
     drop(f);
   });
 
-  it('aos poucos (um prazo por vez) chega no mesmo boneco que montado de uma vez', () => {
+  it('forçando, faz ao menos um casco por vez mesmo sem prazo nenhum: sempre anda e acaba', () => {
+    const f = make();
+    const results: boolean[] = [];
+    for (let i = 0; i < 20 && !results[results.length - 1]; i++) {
+      const before = f.fig.rebuilds;
+      results.push(f.fig.buildSome(parts, 1, 0, true));
+      // (cada vez anda, até acabar)
+      expect(f.fig.rebuilds).toBeGreaterThan(before);
+    }
+    expect(results[results.length - 1]).toBe(true);
+    expect(results.length).toBeLessThanOrEqual(parts.length);
+    drop(f);
+  });
+
+  it('com a pose mudando a cada vez (andando), o que já tem casco conta como pronto: acaba do mesmo jeito', () => {
+    const f = make();
+    let k = 0;
+    while (!f.fig.buildSome(walked(k), 1, 0, true) && k < 50) k++;
+    expect(k).toBeLessThan(parts.length);
+    expect(f.fig.rebuilds).toBe(parts.length);
+    drop(f);
+  });
+
+  it('um prazo por vez (o relógio andando com o trabalho) chega no mesmo boneco que montado de uma vez', () => {
     const whole = make();
-    expect(whole.fig.update(parts, 1)).toBe(true);
+    whole.fig.update(parts, 1);
     const slow = make();
-    // (um relógio que anda 1 ms a cada consulta: com 2 ms de prazo, cabem 2 cascos por vez)
-    let t = 0;
-    const clock = vi.spyOn(performance, 'now').mockImplementation(() => ++t);
+    // (o relógio só passa do prazo depois de `limit` cascos: cabem 2 por vez, leia ele quantas vezes ler)
+    let limit = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (slow.fig.rebuilds >= limit ? 1e9 : 0));
     const results: boolean[] = [];
     try {
-      for (let i = 0; i < 10 && !results[results.length - 1]; i++) results.push(slow.fig.update(parts, 1, t + 2));
+      for (let i = 0; i < 10 && !results[results.length - 1]; i++) {
+        limit += 2;
+        results.push(slow.fig.buildSome(parts, 1, 1));
+      }
     } finally {
       clock.mockRestore();
     }
     expect(results).toEqual([false, false, true]);
-    // (o que ficou pronto antes não é refeito)
+    // (escondido até o 1º encaixe de verdade; aí, sem refazer nada, o mesmo boneco)
+    expect(slow.fig.tris).toBe(0);
+    slow.fig.update(parts, 1);
     expect(slow.fig.rebuilds).toBe(whole.fig.rebuilds);
     expect(slow.fig.tris).toBe(whole.fig.tris);
     drop(whole);
     drop(slow);
   });
 
-  it('o pedaço que precisa de casco novo e não coube no prazo some até a próxima vez', () => {
+  it('o pedaço que mudou de raio (ou que precisa de mais detalhe) ganha casco novo também na preparação', () => {
     const f = make();
     f.fig.update(parts, 1);
-    const all = f.fig.tris;
-    // (a 1ª peça engordou: o casco dela tem de ser refeito)
+    const before = f.fig.rebuilds;
+    expect(f.fig.buildSome(parts, 1)).toBe(true);
+    expect(f.fig.rebuilds).toBe(before);
     const fat = parts.map((p, i) => (i ? p : { ...p, balls: [ball(0, 0, 100, 9), ball(0, 0, 80, 7)] }));
-    expect(f.fig.update(fat, 1, 0)).toBe(false);
-    expect(f.fig.tris).toBeLessThan(all);
-    expect(f.fig.update(fat, 1)).toBe(true);
-    expect(f.fig.tris).toBe(all);
+    expect(f.fig.buildSome(fat, 1)).toBe(true);
+    expect(f.fig.rebuilds).toBe(before + 1);
+    // (mais zoom: mais detalhe em todos)
+    expect(f.fig.buildSome(fat, 10)).toBe(true);
+    expect(f.fig.rebuilds).toBe(before + 1 + parts.length);
     drop(f);
   });
 });
