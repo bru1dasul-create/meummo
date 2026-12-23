@@ -5,10 +5,17 @@
 > **[arte]**) e `docs/ARQUITETURA.md` (seção "Personagem em camadas").
 
 ## AGORA (23/12) — LEIA PRIMEIRO: onde estamos e o que vem
-- **Teste 3D da Toca, etapa 2 entregue e na `main` (23/12; o dono: "Seguir para etapa 2" e "Juntar na main"). **A Parada
-  2 passou** (o dono, 23/12: "Passou na Parada 2"): "a Toca 3D, com a luz, é claramente mais bonita E roda a pelo menos
-  30 quadros por segundo, e não menos que o 2.5D, no celular dele?". **Agora ele escolhe a etapa 3:** a Cuca em 3D ou a
-  Cuca "em cartaz" (hoje ela já é um quadro pintado pelo 2.5D). Detalhes em "Teste 3D, etapa 2" logo abaixo.
+- **Teste 3D, etapa 3 escolhida (23/12; o dono: "Cuca em 3D"), começando pela prévia.** A Parada 2 passou (o dono,
+  23/12: "Passou na Parada 2"). A outra opção era a Cuca "em cartaz" (hoje ela já é um quadro pintado pelo 2.5D):
+  ensinaria pouco, porque a Parada 2 já foi com ela assim. **A prévia:** o corpo com o rosto básico (olhos e boca),
+  mexendo o caldo, lado a lado com o 2.5D, parada e girando; o dono diz "segue" ou "para" (se parar, ou se não ficar boa
+  depois de uma rodada de ajustes: só os retoques da Cuca em cartaz e a página de comparação). A pergunta da Parada 3 e
+  a página de comparação (propostas) estão no roteiro. O que a pesquisa de 23/12 achou (conferido no código): cada
+  volume da Cuca já é uma nuvem de pontos 3D em cm que o 2.5D fecha num casco na tela (o `_blob`, `cuca.js`), e como a
+  câmera é ortográfica a silhueta do casco 3D é a mesma; não passam sozinhos os desenhos de tela (olhos de fenda,
+  dentes, crochê, mechas, a meia-lua e o brilho), que viram peças ou "adesivos". O risco maior: ficar menos bonita que a
+  do 2.5D (como no Birim: o 3D ganha no volume e no giro, o 2.5D nos detalhes). Detalhes da etapa 2 em "Teste 3D, etapa
+  2" logo abaixo.
 - **A Parada 1** (o Birim 3D é mais bonito?) ficou sem resposta formal: o dono mandou seguir para a etapa 2.
 - **Desde 17/12 é da [arte] (escolha do dono, "a arte faz tudo"):** a pasta `prototipos/pindorama-3d/`,
   `src/client/novo/arte3d.ts`, `teste3d.ts` e a ligação do `#3d` no `engine.ts` (só no `enter()` e no `createView`).

@@ -1507,8 +1507,16 @@ noite e dia (lendas da noite), montarias, casas de jogadores.
       da Toca, o pesado só com o herói parado ou na porta (detalhes no `ARTE.md`, "Teste 3D, etapa 2").
       **Parada 2:** "a Toca 3D é claramente mais bonita E roda a 30+ quadros por segundo, não menos que o 2.5D, no
       celular do dono?" (na luta de noite com a Cuca: `?2d&fps` e depois `?3d&fps`) — **passou** (o dono, 23/12:
-      "Passou na Parada 2"); ele escolhe a etapa 3.
-    - [ ] **[arte]** Etapa 3: a Cuca em 3D (ou "em cartaz", a escolha do dono na parada 2) e a página de comparação
+      "Passou na Parada 2"); ele escolheu a etapa 3: a Cuca em 3D.
+    - [ ] **[arte]** Etapa 3: a Cuca em 3D (a escolha do dono em 23/12: "Cuca em 3D"; a outra opção era a Cuca "em
+      cartaz", o quadro pintado pelo 2.5D, que ensinaria pouco: a Parada 2 já foi com ela assim) e a página de
+      comparação. Começa por uma **prévia**: o corpo com o rosto básico (olhos e boca), mexendo o caldo, lado a lado com
+      o 2.5D, parada e girando; o dono olha e diz "segue" ou "para" (se parar, ou se a prévia não ficar boa depois de
+      uma rodada de ajustes: só os retoques da Cuca em cartaz e a página). A página de comparação (proposta): as mesmas
+      cenas lado a lado em 2.5D e 3D, com os números do celular e o custo de cada etapa, numa página só do dono.
+      **Parada 3** (proposta): "vendo a página de comparação e jogando no seu celular a luta de noite na Toca, o 3D é
+      claramente melhor que o 2.5D (mais bonito e a 30+ quadros por segundo), a ponto de valer começar um jogo novo na
+      pegada 3D?" Empate ou dúvida: fica o 2.5D.
 - **Mundo:** São Paulo atual com o folclore (documento do ChatGPT) ou a Selva de Pedra (os 5 mapas de hoje)? A Praça
   da Sé como primeiro mapa ou como zona futura (no `DESIGN.md` ela já é o fim de jogo)?
 - ~~Qual personagem fica~~: decidido — o dono escolheu o personagem em camadas da [arte] (com animações de ataque,
