@@ -1506,7 +1506,8 @@ noite e dia (lendas da noite), montarias, casas de jogadores.
       metas: 30, 150 mil, 16 e 32; com 2 jogadores, 21 chamadas e 64 mil triângulos); o 3D se prepara aos poucos a 15 m
       da Toca, o pesado só com o herói parado ou na porta (detalhes no `ARTE.md`, "Teste 3D, etapa 2").
       **Parada 2:** "a Toca 3D é claramente mais bonita E roda a 30+ quadros por segundo, não menos que o 2.5D, no
-      celular do dono?" (na luta de noite com a Cuca: `?2d&fps` e depois `?3d&fps`) — esperando o dono.
+      celular do dono?" (na luta de noite com a Cuca: `?2d&fps` e depois `?3d&fps`) — **passou** (o dono, 23/12:
+      "Passou na Parada 2"); ele escolhe a etapa 3.
     - [ ] **[arte]** Etapa 3: a Cuca em 3D (ou "em cartaz", a escolha do dono na parada 2) e a página de comparação
 - **Mundo:** São Paulo atual com o folclore (documento do ChatGPT) ou a Selva de Pedra (os 5 mapas de hoje)? A Praça
   da Sé como primeiro mapa ou como zona futura (no `DESIGN.md` ela já é o fim de jogo)?

@@ -5,12 +5,10 @@
 > **[arte]**) e `docs/ARQUITETURA.md` (seção "Personagem em camadas").
 
 ## AGORA (23/12) — LEIA PRIMEIRO: onde estamos e o que vem
-- **Teste 3D da Toca, etapa 2 entregue e na `main` (23/12; o dono: "Seguir para etapa 2" e "Juntar na main"), esperando
-  a Parada 2** do dono: "a Toca 3D, com a luz, é claramente mais bonita E roda a pelo menos 30 quadros por segundo, e
-  não menos que o 2.5D, no celular dele?". Medida dele, na luta de noite com a Cuca: `?2d&fps` e depois `?3d&fps`
-  (painel do ADM: "Levar para" caverna 44.4, 11.4; G → noite; 60 s de luta em cada). **Não** → o teste acaba e fica o
-  2.5D (empate também fica o 2.5D). **Sim** → ele escolhe a etapa 3: a Cuca em 3D ou a Cuca "em cartaz" (hoje ela já é
-  um quadro pintado pelo 2.5D). Detalhes em "Teste 3D, etapa 2" logo abaixo.
+- **Teste 3D da Toca, etapa 2 entregue e na `main` (23/12; o dono: "Seguir para etapa 2" e "Juntar na main"). **A Parada
+  2 passou** (o dono, 23/12: "Passou na Parada 2"): "a Toca 3D, com a luz, é claramente mais bonita E roda a pelo menos
+  30 quadros por segundo, e não menos que o 2.5D, no celular dele?". **Agora ele escolhe a etapa 3:** a Cuca em 3D ou a
+  Cuca "em cartaz" (hoje ela já é um quadro pintado pelo 2.5D). Detalhes em "Teste 3D, etapa 2" logo abaixo.
 - **A Parada 1** (o Birim 3D é mais bonito?) ficou sem resposta formal: o dono mandou seguir para a etapa 2.
 - **Desde 17/12 é da [arte] (escolha do dono, "a arte faz tudo"):** a pasta `prototipos/pindorama-3d/`,
   `src/client/novo/arte3d.ts`, `teste3d.ts` e a ligação do `#3d` no `engine.ts` (só no `enter()` e no `createView`).
