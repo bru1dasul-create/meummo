@@ -13,6 +13,7 @@
 // da mesma "mão" (leste × cima = sul), então nada sai espelhado.
 import * as THREE from 'three';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
+import { LIGHT_GLSL, SRGB_TO_LINEAR_GLSL, withLight } from './luz3d.js';
 
 export const toThree = (p) => new THREE.Vector3(p.x, p.z, p.y);
 /**
@@ -101,19 +102,30 @@ export function hullGeometry(balls) {
 }
 
 // ---------------------------------------------------------------- materiais: 3 tons e tinta
+// Os bonecos recebem a luz do fogo em faixa (como o desenho: acende do lado dele) e o escuro do 2.5D (luz3d.js).
+// Com TOON_INST, a mesma malha é desenhada várias vezes num desenho só (InstancedMesh: as peças pequenas da cabeça), cada
+// cópia com a sua matriz e os seus três tons.
 const TOON_V = /* glsl */ `
   varying vec3 vN;
+  varying vec3 vW;
+  #ifdef TOON_INST
+  attribute vec3 aBase, aShade, aLit;
+  varying vec3 vBase, vShade, vLit;
+  #endif
   #include <clipping_planes_pars_vertex>
   void main() {
-    vec4 local = vec4(position, 1.0);
-    vec3 objectNormal = normal;
-    #ifdef USE_INSTANCING
-      // (as pedras: uma peça repetida, cada cópia com a sua matriz)
-      local = instanceMatrix * local;
-      objectNormal = transpose(inverse(mat3(instanceMatrix))) * objectNormal;
+    #ifdef TOON_INST
+    mat4 mm = modelMatrix * instanceMatrix;
+    vBase = aBase;
+    vShade = aShade;
+    vLit = aLit;
+    #else
+    mat4 mm = modelMatrix;
     #endif
-    vN = normalize(transpose(inverse(mat3(modelMatrix))) * objectNormal);
-    vec4 mvPosition = modelViewMatrix * local;
+    vN = normalize(transpose(inverse(mat3(mm))) * normal);
+    vec4 wp = mm * vec4(position, 1.0);
+    vW = wp.xyz;
+    vec4 mvPosition = viewMatrix * wp;
     gl_Position = projectionMatrix * mvPosition;
     #include <clipping_planes_vertex>
   }`;
@@ -121,15 +133,29 @@ const TOON_F = /* glsl */ `
   uniform vec3 uLight, uBase, uShade, uLit;
   uniform float uShadeAt, uLitAt, uAlpha;
   varying vec3 vN;
+  varying vec3 vW;
+  #ifdef TOON_INST
+  varying vec3 vBase, vShade, vLit;
+  #define TONE_BASE vBase
+  #define TONE_SHADE vShade
+  #define TONE_LIT vLit
+  #else
+  #define TONE_BASE uBase
+  #define TONE_SHADE uShade
+  #define TONE_LIT uLit
+  #endif
+  ${LIGHT_GLSL}
   #include <clipping_planes_pars_fragment>
   void main() {
     #include <clipping_planes_fragment>
-    float d = dot(normalize(vN), uLight);
+    vec3 n = normalize(vN);
+    float d = dot(n, uLight);
     float w = max(fwidth(d), 1e-3) * 1.2;
-    vec3 c = mix(uShade, uBase, smoothstep(uShadeAt - w, uShadeAt + w, d));
-    c = mix(c, uLit, smoothstep(uLitAt - w, uLitAt + w, d));
-    gl_FragColor = vec4(c, uAlpha);
-    #include <colorspace_fragment>
+    vec3 c = mix(TONE_SHADE, TONE_BASE, smoothstep(uShadeAt - w, uShadeAt + w, d));
+    c = mix(c, TONE_LIT, smoothstep(uLitAt - w, uLitAt + w, d));
+    float E = fireAt(vW, n, 0.0, 1.0, 1.0);
+    c = fireAdd(c, E);
+    gl_FragColor = vec4(darken(toSRGB(c), E), uAlpha);
   }`;
 const INK_V = /* glsl */ `
   uniform float uW;
@@ -149,11 +175,11 @@ const INK_V = /* glsl */ `
   }`;
 const INK_F = /* glsl */ `
   uniform vec3 uInk;
+  ${LIGHT_GLSL}
   #include <clipping_planes_pars_fragment>
   void main() {
     #include <clipping_planes_fragment>
-    gl_FragColor = vec4(uInk, 1.0);
-    #include <colorspace_fragment>
+    gl_FragColor = vec4(darken(toSRGB(uInk), 0.0), 1.0);
   }`;
 
 /** A luz do dia do 2.5D (iso.js: do alto à esquerda da tela), no espaço do three. */
@@ -163,7 +189,7 @@ export function lightOf(cam) {
 
 export function toonMaterial(light, mat, opts = {}) {
   const m = new THREE.ShaderMaterial({
-    uniforms: {
+    uniforms: withLight({
       uLight: { value: light },
       uBase: { value: new THREE.Color(mat.base) },
       uShade: { value: new THREE.Color(mat.shade || mat.base) },
@@ -171,7 +197,7 @@ export function toonMaterial(light, mat, opts = {}) {
       uShadeAt: { value: -0.2 },
       uLitAt: { value: 0.7 },
       uAlpha: { value: 1 },
-    },
+    }),
     vertexShader: TOON_V,
     fragmentShader: TOON_F,
     ...opts,
@@ -188,12 +214,76 @@ export function setToonColors(m, mat) {
 }
 export function inkMaterial(light, opts = {}) {
   return new THREE.ShaderMaterial({
-    uniforms: { uW: { value: 0.5 }, uInk: { value: new THREE.Color('#1b100d') }, uShadow: { value: light.clone().negate() } },
+    uniforms: withLight({ uW: { value: 0.5 }, uInk: { value: new THREE.Color('#1b100d') }, uShadow: { value: light.clone().negate() } }),
     vertexShader: INK_V,
     fragmentShader: INK_F,
     side: THREE.BackSide,
     ...opts,
   });
+}
+
+// O boneco numa malha só (Figure3D): os pontos já vêm no mundo, com os 3 tons de cada pedaço em cada ponto (sRGB).
+const MERGED_V = /* glsl */ `
+  attribute vec3 cBase;
+  attribute vec3 cShade;
+  attribute vec3 cLit;
+  varying vec3 vN;
+  varying vec3 vW;
+  varying vec3 vB;
+  varying vec3 vS;
+  varying vec3 vL;
+  ${SRGB_TO_LINEAR_GLSL}
+  void main() {
+    vN = normal;
+    vW = position;
+    vB = toLinear(cBase);
+    vS = toLinear(cShade);
+    vL = toLinear(cLit);
+    gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+  }`;
+const MERGED_F = /* glsl */ `
+  uniform vec3 uLight;
+  uniform float uShadeAt, uLitAt;
+  varying vec3 vN;
+  varying vec3 vW;
+  varying vec3 vB;
+  varying vec3 vS;
+  varying vec3 vL;
+  ${LIGHT_GLSL}
+  void main() {
+    vec3 n = normalize(vN);
+    float d = dot(n, uLight);
+    float w = max(fwidth(d), 1e-3) * 1.2;
+    vec3 c = mix(vS, vB, smoothstep(uShadeAt - w, uShadeAt + w, d));
+    c = mix(c, vL, smoothstep(uLitAt - w, uLitAt + w, d));
+    float E = fireAt(vW, n, 0.0, 1.0, 1.0);
+    c = fireAdd(c, E);
+    gl_FragColor = vec4(darken(toSRGB(c), E), 1.0);
+  }`;
+const MERGED_INK_V = /* glsl */ `
+  uniform float uW;
+  uniform vec3 uShadow;
+  void main() {
+    // (o traço mais grosso do lado da sombra, como no 2.5D)
+    float heavy = 0.5 + 0.5 * clamp(dot(normal, uShadow), 0.0, 1.0);
+    vec3 p = position + normal * uW * (0.75 + 0.6 * heavy);
+    gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  }`;
+
+/** Os materiais de um boneco numa malha só: { toon, ink }. */
+export function mergedMaterials(light) {
+  const toon = new THREE.ShaderMaterial({
+    uniforms: withLight({ uLight: { value: light }, uShadeAt: { value: -0.2 }, uLitAt: { value: 0.7 } }),
+    vertexShader: MERGED_V,
+    fragmentShader: MERGED_F,
+  });
+  const ink = new THREE.ShaderMaterial({
+    uniforms: withLight({ uW: { value: 0.5 }, uInk: { value: new THREE.Color('#1b100d') }, uShadow: { value: light.clone().negate() } }),
+    vertexShader: MERGED_INK_V,
+    fragmentShader: INK_F,
+    side: THREE.BackSide,
+  });
+  return { toon, ink };
 }
 
 // ---------------------------------------------------------------- encaixe rígido (Horn, quatérnio)
@@ -279,25 +369,68 @@ export function rigidFit(A, B, prev) {
 
 // ---------------------------------------------------------------- o boneco
 /** Quanto o encaixe pode errar (cm) antes de o casco ser refeito. */
-const FIT_TOL = 0.35;
+export const FIT_TOL = 0.35;
+/**
+ * Quantas formas antigas cada pedaço guarda. O passo se repete (a perna do 3º passo é a do 1º), e encaixar numa forma
+ * guardada custa bem menos que refazer o casco (medido no 22/12, andando sem parar: 4,45 → 3,2 ms por quadro).
+ */
+const KEEP_SHAPES = 12;
+
+/** Os 3 tons de uma pintura em sRGB (0-255): [base, sombra, luz] × rgb, guardados pelas cores. */
+const TONES = new Map();
+const tmpColor = new THREE.Color();
+export function tonesOf(mat) {
+  const key = `${mat.base}|${mat.shade || ''}|${mat.light || ''}`;
+  let t = TONES.get(key);
+  if (!t) {
+    t = new Uint8Array(9);
+    [mat.base, mat.shade || mat.base, mat.light || mat.base].forEach((c, i) => {
+      const n = tmpColor.set(c).getHex(THREE.SRGBColorSpace);
+      t[i * 3] = (n >> 16) & 255;
+      t[i * 3 + 1] = (n >> 8) & 255;
+      t[i * 3 + 2] = n & 255;
+    });
+    TONES.set(key, t);
+  }
+  return t;
+}
+/** (a malha solta de um pedaço é só para contas: nunca é desenhada) */
+const LOOSE_MAT = new THREE.MeshBasicMaterial();
 
 /**
- * Um personagem em 3D: um grupo com um volume (e a casca de tinta) por pedaço do desenho 2.5D. `update(parts)` recebe
- * a lista do quadro: [{ key, balls: [{c: Vector3, r}], mat: {base, shade, light}, inflate? }].
+ * Um personagem em 3D, numa malha só (etapa 2). `update(parts)` recebe a lista do quadro: [{ key, balls: [{c: Vector3,
+ * r}], mat: {base, shade, light} }]. Cada pedaço tem o seu casco (feito uma vez e depois só movido e girado pelo
+ * encaixe), e todos os pedaços visíveis vão juntos para UMA geometria, já na pose: os pontos no mundo e os 3 tons em
+ * cada ponto. São 2 chamadas de desenho por boneco (os tons e a tinta), no lugar de 2 por pedaço (334 a 432 andando,
+ * na etapa 1: medido no 22/12, 237 chamadas viraram 15 com a cabeça). `mats` = { toon, ink } (mergedMaterials).
  */
 export class Figure3D {
-  constructor(light) {
+  constructor(mats, opts = {}) {
     this.group = new THREE.Group();
-    this.light = light;
-    this.ink = inkMaterial(light);
-    /** key → { mesh, inkMesh, ref: [Vector3] (os centros do casco), radii: [] } */
+    this.mats = mats;
+    this.tol = opts.tol || FIT_TOL;
+    /** key → { g (casco), m (Matrix4: a pose), tones, ref: [Vector3] (os centros do casco), radii, q, on, shapes } */
     this.pieces = new Map();
     this.rebuilds = 0;
     /** Quantas vezes cada pedaço teve o casco refeito, e por quê (para conferir: o ideal é quase sempre "moveu"). */
     this.why = new Map();
+    this.capV = 0;
+    this.capI = 0;
+    this.verts = 0;
+    this.tris = 0;
+    const empty = new THREE.BufferGeometry();
+    this.mesh = new THREE.Mesh(empty, mats.toon);
+    this.inkMesh = new THREE.Mesh(empty, mats.ink);
+    for (const m of [this.mesh, this.inkMesh]) {
+      m.frustumCulled = false;
+      m.matrixAutoUpdate = false;
+      m.layers.set(FIG_LAYER);
+      this.group.add(m);
+    }
+    this._loose = new Map();
   }
   setInkWidth(cm) {
-    this.ink.uniforms.uW.value = cm;
+    this.mats.ink.uniforms.uW.value = cm;
   }
   update(parts) {
     const seen = new Set();
@@ -306,63 +439,161 @@ export class Figure3D {
       let pc = this.pieces.get(p.key);
       const centers = p.balls.map((b) => b.c);
       const radii = p.balls.map((b) => b.r);
+      const sameBalls = (e) => e.ref.length === centers.length && radii.every((r, i) => Math.abs(r - e.radii[i]) < 0.05);
       let fit = null;
       let why = 'novo';
       if (pc) {
         if (pc.ref.length !== centers.length) why = 'contagem';
-        else if (!radii.every((r, i) => Math.abs(r - pc.radii[i]) < 0.05)) why = 'raio';
+        else if (!sameBalls(pc)) why = 'raio';
         else {
           fit = rigidFit(pc.ref, centers, pc.q);
-          if (fit.err > FIT_TOL) {
+          if (fit.err > this.tol) {
             why = 'forma';
             fit = null;
           }
+        }
+        // uma forma guardada que encaixe (da mais nova para a mais velha): troca sem refazer o casco
+        for (let i = pc.shapes.length - 1; !fit && i >= 0; i--) {
+          const e = pc.shapes[i];
+          if (!sameBalls(e)) continue;
+          const f2 = rigidFit(e.ref, centers, null);
+          if (f2.err > this.tol) continue;
+          pc.shapes.splice(i, 1);
+          pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii });
+          pc.g = e.g;
+          pc.ref = e.ref;
+          pc.radii = e.radii;
+          fit = f2;
         }
       }
       if (!fit) {
         const tag = `${p.key} ${why}`;
         this.why.set(tag, (this.why.get(tag) || 0) + 1);
         const g = hullGeometry(p.balls);
+        // (sem casco: o pedaço fica como estava)
         if (!g) continue;
         this.rebuilds++;
         if (!pc) {
-          const mesh = new THREE.Mesh(g, toonMaterial(this.light, p.mat));
-          const inkMesh = new THREE.Mesh(g, this.ink);
-          mesh.matrixAutoUpdate = false;
-          inkMesh.matrixAutoUpdate = false;
-          mesh.layers.set(FIG_LAYER);
-          inkMesh.layers.set(FIG_LAYER);
-          this.group.add(mesh, inkMesh);
-          pc = { mesh, inkMesh, ref: [], radii: [] };
+          pc = { g, m: new THREE.Matrix4(), tones: null, ref: [], radii: [], q: null, on: true, shapes: [] };
           this.pieces.set(p.key, pc);
         } else {
-          pc.mesh.geometry.dispose();
-          pc.mesh.geometry = g;
-          pc.inkMesh.geometry = g;
+          pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii });
+          while (pc.shapes.length > KEEP_SHAPES) pc.shapes.shift().g.dispose();
+          pc.g = g;
         }
         pc.ref = centers.map((c) => c.clone());
-        pc.q = null;
         pc.radii = radii.slice();
-        pc.mesh.matrix.identity();
-        pc.inkMesh.matrix.identity();
+        pc.q = null;
+        pc.m.identity();
       } else {
         pc.q = fit.q;
-        pc.mesh.matrix.compose(fit.t, fit.q, ONE);
-        pc.inkMesh.matrix.copy(pc.mesh.matrix);
+        pc.m.compose(fit.t, fit.q, ONE);
       }
-      setToonColors(pc.mesh.material, p.mat);
-      pc.mesh.visible = pc.inkMesh.visible = true;
+      pc.tones = tonesOf(p.mat);
+      pc.on = true;
     }
     // o que não veio neste quadro (ex.: a franja virada para trás) some, sem apagar
-    for (const [key, pc] of this.pieces) if (!seen.has(key)) pc.mesh.visible = pc.inkMesh.visible = false;
+    for (const [key, pc] of this.pieces) if (!seen.has(key)) pc.on = false;
+    this._pack();
+  }
+  /** Junta os pedaços visíveis numa geometria só, já na pose (pontos e normais no mundo, os 3 tons em cada ponto). */
+  _pack() {
+    let nv = 0, ni = 0;
+    const list = [];
+    for (const pc of this.pieces.values()) {
+      if (!pc.on) continue;
+      list.push(pc);
+      nv += pc.g.attributes.position.count;
+      ni += pc.g.index.count;
+    }
+    if (nv > this.capV || ni > this.capI) this._grow(Math.ceil(nv * 1.3) + 64, Math.ceil(ni * 1.3) + 192);
+    const geo = this.mesh.geometry;
+    const P = geo.attributes.position.array, N = geo.attributes.normal.array;
+    const CB = geo.attributes.cBase.array, CS = geo.attributes.cShade.array, CL = geo.attributes.cLit.array;
+    const I = geo.index.array;
+    let v = 0, i = 0;
+    for (const pc of list) {
+      const g = pc.g;
+      const p = g.attributes.position.array, n = g.attributes.normal.array, ix = g.index.array;
+      const e = pc.m.elements;
+      const t = pc.tones;
+      const first = v;
+      const cnt = g.attributes.position.count;
+      for (let k = 0; k < cnt; k++) {
+        const x = p[3 * k], y = p[3 * k + 1], z = p[3 * k + 2];
+        const nx = n[3 * k], ny = n[3 * k + 1], nz = n[3 * k + 2];
+        const o = 3 * v;
+        P[o] = e[0] * x + e[4] * y + e[8] * z + e[12];
+        P[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+        P[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        // (a pose é rígida: girar a normal basta)
+        N[o] = e[0] * nx + e[4] * ny + e[8] * nz;
+        N[o + 1] = e[1] * nx + e[5] * ny + e[9] * nz;
+        N[o + 2] = e[2] * nx + e[6] * ny + e[10] * nz;
+        CB[o] = t[0];
+        CB[o + 1] = t[1];
+        CB[o + 2] = t[2];
+        CS[o] = t[3];
+        CS[o + 1] = t[4];
+        CS[o + 2] = t[5];
+        CL[o] = t[6];
+        CL[o + 1] = t[7];
+        CL[o + 2] = t[8];
+        v++;
+      }
+      for (let k = 0; k < ix.length; k++) I[i++] = ix[k] + first;
+    }
+    for (const k of ['position', 'normal', 'cBase', 'cShade', 'cLit']) {
+      const a = geo.attributes[k];
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, v * 3);
+      a.needsUpdate = true;
+    }
+    geo.index.clearUpdateRanges();
+    geo.index.addUpdateRange(0, i);
+    geo.index.needsUpdate = true;
+    geo.setDrawRange(0, i);
+    this.verts = v;
+    this.tris = i / 3;
+  }
+  _grow(capV, capI) {
+    const old = this.mesh.geometry;
+    const geo = new THREE.BufferGeometry();
+    const dyn = (a) => a.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', dyn(new THREE.BufferAttribute(new Float32Array(capV * 3), 3)));
+    geo.setAttribute('normal', dyn(new THREE.BufferAttribute(new Float32Array(capV * 3), 3)));
+    for (const k of ['cBase', 'cShade', 'cLit']) geo.setAttribute(k, dyn(new THREE.BufferAttribute(new Uint8Array(capV * 3), 3, true)));
+    geo.setIndex(dyn(new THREE.BufferAttribute(new Uint32Array(capI), 1)));
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
+    this.mesh.geometry = geo;
+    this.inkMesh.geometry = geo;
+    old.dispose();
+    this.capV = capV;
+    this.capI = capI;
+  }
+  /** A malha solta de um pedaço, na pose (só para contas, como o raio que acha o rosto): nunca vai para a cena. */
+  meshOf(key) {
+    const pc = this.pieces.get(key);
+    if (!pc) return null;
+    let m = this._loose.get(key);
+    if (!m) {
+      m = new THREE.Mesh(pc.g, LOOSE_MAT);
+      m.matrixAutoUpdate = false;
+      m.layers.set(FIG_LAYER);
+      this._loose.set(key, m);
+    }
+    m.geometry = pc.g;
+    m.matrix.copy(pc.m);
+    return m;
   }
   dispose() {
     for (const pc of this.pieces.values()) {
-      pc.mesh.geometry.dispose();
-      pc.mesh.material.dispose();
+      pc.g.dispose();
+      for (const e of pc.shapes) e.g.dispose();
     }
-    this.ink.dispose();
+    this.mesh.geometry.dispose();
     this.pieces.clear();
+    this._loose.clear();
   }
 }
 const ONE = new THREE.Vector3(1, 1, 1);
@@ -413,12 +644,40 @@ export class HeadExtras3D {
     };
     this.cap = mk(UNIT_SPHERE, capMat);
     this.capInkMesh = mk(UNIT_SPHERE, capInk);
-    this.rims = [mk(SMALL_SPHERE, toonMaterial(light, PAL.frame || FRAME)), mk(SMALL_SPHERE, toonMaterial(light, PAL.frame || FRAME))];
-    this.lenses = [mk(SMALL_SPHERE, toonMaterial(light, lens)), mk(SMALL_SPHERE, toonMaterial(light, lens))];
-    this.bridge = mk(SMALL_SPHERE, toonMaterial(light, PAL.frame || FRAME));
-    this.whites = [mk(SMALL_SPHERE, toonMaterial(light, { ...EYE_WHITE, base: PAL.eyeWhite || EYE_WHITE.base })), mk(SMALL_SPHERE, toonMaterial(light, { ...EYE_WHITE, base: PAL.eyeWhite || EYE_WHITE.base }))];
-    this.irises = [mk(SMALL_SPHERE, toonMaterial(light, IRIS)), mk(SMALL_SPHERE, toonMaterial(light, IRIS))];
-    this.brows = [mk(SMALL_SPHERE, toonMaterial(light, BROW)), mk(SMALL_SPHERE, toonMaterial(light, BROW))];
+    // as 11 peças pequenas (aros, lentes, ponte, olhos, íris e sobrancelhas): cada uma guarda a matriz dela (e o raio do
+    // teste do rosto acerta nela), mas não é desenhada sozinha: o desenho é um só, com uma cópia por peça (`inst`)
+    this._pieceMat = toonMaterial(light, FRAME);
+    const tones = [];
+    const piece = (mat) => {
+      const m = mk(SMALL_SPHERE, this._pieceMat);
+      m.visible = false;
+      tones.push(mat);
+      return m;
+    };
+    const white = { ...EYE_WHITE, base: PAL.eyeWhite || EYE_WHITE.base };
+    this.rims = [piece(PAL.frame || FRAME), piece(PAL.frame || FRAME)];
+    this.lenses = [piece(lens), piece(lens)];
+    this.bridge = piece(PAL.frame || FRAME);
+    this.whites = [piece(white), piece(white)];
+    this.irises = [piece(IRIS), piece(IRIS)];
+    this.brows = [piece(BROW), piece(BROW)];
+    this.pieces = [...this.rims, ...this.lenses, this.bridge, ...this.whites, ...this.irises, ...this.brows];
+    const g = SMALL_SPHERE.clone();
+    const n = this.pieces.length;
+    const tone = (key) => {
+      const a = new Float32Array(n * 3);
+      const c = new THREE.Color();
+      tones.forEach((t, i) => c.set(t[key] || t.base).toArray(a, i * 3));
+      return new THREE.InstancedBufferAttribute(a, 3);
+    };
+    g.setAttribute('aBase', tone('base'));
+    g.setAttribute('aShade', tone('shade'));
+    g.setAttribute('aLit', tone('light'));
+    this.inst = new THREE.InstancedMesh(g, toonMaterial(light, FRAME, { defines: { TOON_INST: 1 } }), n);
+    this.inst.matrixAutoUpdate = false;
+    this.inst.frustumCulled = false;
+    this.inst.layers.set(FIG_LAYER);
+    this.group.add(this.inst);
     /** Onde os olhos e as sobrancelhas encostam no rosto (unidades da cabeça), achado uma vez pelo raio. */
     this.faceY = null;
   }
@@ -487,12 +746,19 @@ export class HeadExtras3D {
     [-1, 1].forEach((sx, i) => {
       const ex = sx * E.x;
       place(this.whites[i], P(ex, fy.eye - 0.2, E.z), R, U, F, E.w * 0.5 * hs, E.h * 0.62 * hs * open, 0.45);
-      this.irises[i].visible = blink < 0.85;
       place(this.irises[i], P(ex + sx * 0.15 - gx, fy.eye + 0.1, E.z + gz), R, U, F, E.iris * 1.05 * hs, E.iris * hs * Math.min(1, open * 1.4), 0.3);
       place(this.brows[i], P(ex * 1.02, fy.brow, E.z + 3.4 - blink * 0.5), R, U, F, 3.3 * hs, 0.75 * hs, 0.4);
     });
+    // as cópias: a matriz de cada peça (a íris escondida no piscar: encolhida a nada)
+    this.pieces.forEach((m, i) => {
+      const hidden = (m === this.irises[0] || m === this.irises[1]) && blink >= 0.85;
+      this.inst.setMatrixAt(i, hidden ? ZERO : m.matrix);
+    });
+    this.inst.instanceMatrix.needsUpdate = true;
   }
   dispose() {
     for (const m of this.group.children) m.material.dispose();
+    this.inst.geometry.dispose();
   }
 }
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);

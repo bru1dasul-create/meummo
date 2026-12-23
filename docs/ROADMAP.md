@@ -1495,11 +1495,15 @@ noite e dia (lendas da noite), montarias, casas de jogadores.
     - [x] **[arte]** Etapa 1: o Birim 3D no jogo (o mesmo esqueleto e as mesmas animações), na Toca em blocos, com a
       câmera girando (o dono, 17/12: "Incluir câmera girando"). Entregue em 18/12: na câmera de sempre, o Birim 3D na
       Toca pintada do 2.5D; girando, a Toca em blocos (detalhes no `ARTE.md`, "Teste 3D, etapa 1").
-      **Parada 1:** "o Birim 3D, mesmo simplificado, é claramente mais bonito que o 2.5D?" — esperando o dono.
-    - [ ] **[arte]** Etapa 2: a Toca de pedra e luz (o fogo com sombra, o escuro e a neblina com a regra do 2.5D); com
-      a câmera girando, a pedra na frente do herói fica transparente (na etapa 1, o vulto dele aparece através dela).
+      **Parada 1:** "o Birim 3D, mesmo simplificado, é claramente mais bonito que o 2.5D?" — o dono mandou seguir
+      ("Seguir para etapa 2").
+    - [x] **[arte]** Etapa 2: a Toca de pedra e luz. Entregue em 23/12: a Toca lida do mesmo mapa (o chão, as 44 pedras,
+      os objetos pintados pelo 2.5D), o fogo do caldeirão iluminando com sombra (pedras, chão e bonecos), o escuro, a
+      névoa e a noite com a camada do 2.5D (o fogo abre até 77%; `?escuro=igual` = a regra literal), a "janela" nas
+      pedras e estantes, a sombra embaixo de cada boneco, a câmera girando (as pedras da frente abaixam), qualidade
+      `?q3d=` com descida automática; ~20 chamadas de desenho com 1 jogador (detalhes no `ARTE.md`, "Teste 3D, etapa 2").
       **Parada 2:** "a Toca 3D é claramente mais bonita E roda a 30+ quadros por segundo, não menos que o 2.5D, no
-      celular do dono?" (o dono mede o 2.5D antes: `http://<IP do PC>:5173/?fps`, na luta de noite com a Cuca)
+      celular do dono?" (na luta de noite com a Cuca: `?2d&fps` e depois `?3d&fps`) — esperando o dono.
     - [ ] **[arte]** Etapa 3: a Cuca em 3D (ou "em cartaz", a escolha do dono na parada 2) e a página de comparação
 - **Mundo:** São Paulo atual com o folclore (documento do ChatGPT) ou a Selva de Pedra (os 5 mapas de hoje)? A Praça
   da Sé como primeiro mapa ou como zona futura (no `DESIGN.md` ela já é o fim de jogo)?

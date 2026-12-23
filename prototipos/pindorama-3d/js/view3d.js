@@ -11,8 +11,13 @@
 // teclas [ e ]). Botão "2.5D" mostra o desenho de sempre no mesmo lugar, para comparar. Se o 3D não abrir, der erro, não
 // compilar no aparelho ou perder a tela (celular trocando de app), volta sozinho para o 2.5D.
 import * as THREE from 'three';
-import { FIG_LAYER, Figure3D, HeadExtras3D, lightOf, toThree, toonMaterial } from './figura3d.js';
+import { FIG_LAYER, Figure3D, HeadExtras3D, lightOf, mergedMaterials, toThree } from './figura3d.js';
 import { installYaw, nearestAngle, syncCamera } from './camera3d.js';
+import { LIGHT, MAX_GROUPS, MAX_SPHERES, fireFall, fireFlicker } from './luz3d.js';
+import { AutoQuality, LEVEL_DPR, levelFromUrl } from './qualidade3d.js';
+import { creatureBalls, groupSphere, rigBalls } from './bolas3d.js';
+import { DECAL, MAX_WINDOWS, WINDOW, bakeFireShadow, buildToca, rockThin } from './toca3d.js';
+import { Boards, StaticBoards } from './quadro3d.js';
 
 const PD = window.PD;
 const M = PD.math;
@@ -134,64 +139,109 @@ function headBase(rig, MOD) {
 }
 
 const STEP = Math.PI / 4; // cada toque nos botões gira 45°
-const FLOOR_TILE = 400; // a textura do chão se repete a cada 4 m
-const ROCK = { base: '#6d6259', shade: '#4a413b', light: '#8a7e72' };
-const BOX = { base: '#5d544c', shade: '#3f3832', light: '#7a6f64' };
+/** A folga (cm) para entrar e sair da Toca: parado na porta, o desenho não fica trocando. */
+const HYST = 100;
+/** O fogo: as chamas embaixo da panela (o fundo dela fica em 34 cm; sul.js). */
+const FIRE_Z = 34;
+/** Os objetos da Toca que vão em quadro (pintados pelo próprio 2.5D) e quanto cada um vem para a câmera (cm). */
+const BOARD_KINDS = { caldeirao: 45, 'estante-potes': 10, barril: 22, caixote: 22, 'planta-cogumelo': 12 };
+/** A qualidade do 3D (qualidade3d.js): o nível pedido no endereço, ou null (o automático, que começa na alta). */
+function qualityOf() {
+  return typeof location !== 'undefined' ? levelFromUrl(`${location.search}${location.hash}`) : null;
+}
+/** `?escuro=igual`: o escuro do 2.5D tal e qual (o brilho redondo do fogo; a luz do fogo não abre o escuro). */
+function literalDark() {
+  return typeof location !== 'undefined' && /[?&#]escuro=igual/.test(`${location.search}${location.hash}`);
+}
+const DP = new THREE.Vector3();
 
 /**
- * O chão da Toca na etapa 1: o mesmo tom do chão pintado do 2.5D (PAINT.caverna do chao.js: terra escura batida, manchas
- * e pedrinhas chatas), numa textura de 4 m que se repete. O chão bonito de verdade (o mesmo desenho do 2.5D) é da etapa 2.
+ * A caixa do 2.5D (props.js, `box`) pinta sempre as mesmas faces: a do sul, a do leste e a de cima, as que a câmera de
+ * sempre vê. Com a câmera girada, a estante e o caixote sairiam com as faces erradas; esta escolhe as faces viradas para
+ * a câmera (o sul e o oeste pegam a cor da frente, que o sol do oeste ilumina; o norte e o leste, a do lado). Só vale
+ * enquanto o 3D pinta um objeto com a câmera girada (`withTurnedBox`); na de sempre, a caixa do 2.5D fica.
  */
-function caveFloorTexture() {
-  const S = 512;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const x = c.getContext('2d');
-  let seed = 20251217;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  x.fillStyle = '#2c2926';
-  x.fillRect(0, 0, S, S);
-  // tudo que passa da borda volta do outro lado (a emenda das repetições não aparece)
-  const wrap = (fn, px, py, r) => {
-    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) if (px + dx > -r && px + dx < S + r && py + dy > -r && py + dy < S + r) fn(px + dx, py + dy);
-  };
-  const blob = (rgb, a, n, r0, r1) => {
-    for (let i = 0; i < n; i++) {
-      const px = rnd() * S, py = rnd() * S, r = r0 + rnd() * (r1 - r0);
-      wrap((qx, qy) => {
-        const g = x.createRadialGradient(qx, qy, 0, qx, qy, r);
-        g.addColorStop(0, `rgba(${rgb}, ${a})`);
-        g.addColorStop(1, `rgba(${rgb}, 0)`);
-        x.fillStyle = g;
-        x.fillRect(qx - r, qy - r, 2 * r, 2 * r);
-      }, px, py, r);
-    }
-  };
-  blob('8, 7, 6', 0.42, 14, 40, 110); // as manchas escuras
-  blob('92, 84, 74', 0.16, 12, 30, 90); // e as mais claras
-  blob('22, 19, 16', 0.25, 90, 4, 14); // o grão
-  // as pedrinhas chatas (de cima: redondas; a câmera achata como no 2.5D), de bordas macias
-  const pebbles = ['rgba(74, 68, 61, 0.75)', 'rgba(58, 53, 48, 0.8)', 'rgba(98, 92, 84, 0.6)', 'rgba(34, 30, 27, 0.7)'];
-  for (let i = 0; i < 70; i++) {
-    const px = rnd() * S, py = rnd() * S, r = 2.5 + rnd() * 7, k = 0.55 + rnd() * 0.4, rot = rnd() * Math.PI;
-    const color = rnd() < 0.08 ? 'rgba(150, 144, 134, 0.7)' : pebbles[Math.floor(rnd() * pebbles.length)];
-    wrap((qx, qy) => {
-      x.fillStyle = color;
-      x.beginPath();
-      x.ellipse(qx, qy, r, r * k, rot, 0, Math.PI * 2);
-      x.fill();
-    }, px, py, r);
+function boxAnyYaw(ctx, cam, x0, x1, y0, y1, z0, z1, colors, ink) {
+  const help = PD.props.help;
+  const P = (x, y, z) => cam.p({ x, y, z });
+  const tc = cam.toCamera;
+  const faces = [
+    [0, 1, colors.front, [[x0, y1], [x1, y1]]],
+    [0, -1, colors.side, [[x1, y0], [x0, y0]]],
+    [1, 0, colors.side, [[x1, y1], [x1, y0]]],
+    [-1, 0, colors.front, [[x0, y0], [x0, y1]]],
+  ];
+  const corners = [];
+  for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) corners.push(P(x, y, z));
+  // o contorno grosso: a envoltória dos 8 cantos na tela
+  const hull = convexHull(corners);
+  PD.props.poly(ctx, hull, null, help.INK, ink * 2.4);
+  const shown = [];
+  for (const [nx, ny, color, [[ax, ay], [bx, by]]] of faces) {
+    if (nx * tc.x + ny * tc.y <= 0) continue;
+    const q = [P(ax, ay, z0), P(bx, by, z0), P(bx, by, z1), P(ax, ay, z1)];
+    PD.props.poly(ctx, q, color);
+    shown.push(q);
   }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
+  const top = [P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)];
+  PD.props.poly(ctx, top, colors.top);
+  ctx.strokeStyle = help.INK;
+  ctx.lineWidth = ink * 0.8;
+  ctx.beginPath();
+  for (const q of [...shown, top]) {
+    q.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+  }
+  ctx.stroke();
+}
+function convexHull(pts) {
+  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower = [], upper = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  for (const q of p.reverse()) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+/** Pinta com a caixa que vale para qualquer giro (só se a câmera está girada). */
+function withTurnedBox(cam, paint) {
+  const help = PD.props && PD.props.help;
+  if (!help || !help.box || Math.abs(Math.atan2(Math.sin(cam.yaw), Math.cos(cam.yaw))) < 1e-4) return paint();
+  const own = help.box;
+  help.box = boxAnyYaw;
+  try {
+    return paint();
+  } finally {
+    help.box = own;
+  }
+}
+
+/** Guarda nas partes do bicho as bolas do corpo do último desenho (a sombra dele no fogo), sem pedir de novo. */
+function keepParts(c) {
+  if (c.__keepParts || typeof c.parts !== 'function') return;
+  const own = c.parts;
+  c.parts = function (cam) {
+    const r = own.call(this, cam);
+    this.__parts = r;
+    return r;
+  };
+  c.__keepParts = true;
 }
 
 class View3D extends PD.View {
   constructor(container, tmj, opts = {}) {
-    super(container, tmj, opts);
+    // as duas telas: a do WebGL embaixo (opaca, sem toque) e a do 2.5D por cima (transparente na Toca, onde só leva o
+    // que o 2.5D pinta depois do escuro: nomes, balões, chuva). Sem copiar a imagem de uma para a outra (na etapa 1 a
+    // cópia fazia a placa de vídeo esperar a leitura a cada quadro)
+    const layers = View3D._layers(container);
+    super(layers.top, tmj, opts);
+    this._ownCanvas = true; // (o destroy do 2.5D tira a tela de cima; a de baixo sai no _dispose3d)
+    this.glCanvas = layers.gl;
     try {
       this._setup3d();
     } catch (error) {
@@ -203,27 +253,45 @@ class View3D extends PD.View {
     }
   }
 
-  /** A parte 3D da view: a câmera que gira, a tela WebGL, o palco, o selo e as teclas. */
+  /** Cria as duas telas na caixa do jogo (antes do 2.5D: ele pede a tela 2D opaca, e a segunda vez devolve a mesma). */
+  static _layers(container) {
+    const css = 'position:fixed;inset:0;width:100%;height:100%;display:block;';
+    const top = document.createElement('canvas');
+    top.className = 'mundo-novo';
+    top.style.cssText = `${css}touch-action:none;`;
+    const ctx = top.getContext('2d', { alpha: true });
+    if (!ctx || !ctx.getContextAttributes || ctx.getContextAttributes().alpha !== true) throw new Error('a tela 2D transparente não abriu');
+    const gl = document.createElement('canvas');
+    gl.className = 'mundo-novo-3d';
+    gl.style.cssText = `${css}pointer-events:none;visibility:hidden;`;
+    container.append(gl, top);
+    return { gl, top };
+  }
+
+  /** A parte 3D da view: a câmera que gira, o WebGL, o palco, o selo e as teclas. */
   _setup3d() {
     installYaw(this.cam);
     this.yawGoal = 0;
     this.mode3d = true;
+    this.inToca = false;
     this.broken = false;
+    const asked = qualityOf();
+    this.auto = new AutoQuality(asked || 'alta', !!asked);
+    // (o suavizar das bordas só se escolhe ao abrir: ligado na alta e no automático; desligado se o endereço fixa outro)
+    this.msaa = !asked || asked === 'alta';
+    this._ready = false;
+    this.cubes = 0;
+    this.literalDark = literalDark();
     this.light = lightOf(this.cam);
-    const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-    this.maxDpr3 = coarse ? 1.5 : 2;
-    // a tela 3D fica fora da página: a imagem dela vai para a tela 2D da view a cada quadro
-    this.glCanvas = document.createElement('canvas');
-    // (com transparência: na câmera de sempre só os bonecos são desenhados nela, e cada um é copiado para a tela da view)
-    this.gl = new THREE.WebGLRenderer({ canvas: this.glCanvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    this.coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+    this.gl = new THREE.WebGLRenderer({ canvas: this.glCanvas, antialias: this.msaa, alpha: false, powerPreference: 'high-performance' });
+    // (os materiais daqui convertem a cor à mão, como o canvas do 2.5D)
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
-    this.gl.localClippingEnabled = true;
-    // um desenho que não compila neste aparelho (a placa de vídeo do celular): volta para o 2.5D (sem isto o boneco sumia)
+    // um desenho que não compila neste aparelho (a placa de vídeo do celular): volta para o 2.5D
     this.gl.debug.onShaderError = (gl, program, vs, fs) => {
       const log = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].filter(Boolean).join('\n');
       this._fail('o desenho 3D não compilou neste aparelho', log);
     };
-    this.clearColor = new THREE.Color(this.background || '#16241a');
     this.dpr3 = 1;
     this._onLost = (e) => {
       e.preventDefault();
@@ -231,14 +299,20 @@ class View3D extends PD.View {
     };
     this.glCanvas.addEventListener('webglcontextlost', this._onLost);
     this.scene = new THREE.Scene();
-    this.camera3 = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 9000);
-    // girando, quem fica atrás de uma pedra aparece como um vulto escuro através dela (senão o herói some)
-    this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x2a1d17, transparent: true, opacity: 0.5, depthFunc: THREE.GreaterDepth, depthWrite: false });
-    this._buildStage();
-    this.figures = new Map(); // id → { fig, head, shadow, R }
+    // o fundo de fora do chão: a rocha escura da caverna
+    this.scene.background = new THREE.Color().setRGB(0x17 / 255, 0x15 / 255, 0x14 / 255, THREE.LinearSRGBColorSpace);
+    this.camera3 = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 20000);
+    // (os bonecos ficam numa camada à parte: a câmera vê as duas)
+    this.camera3.layers.enable(FIG_LAYER);
+    this.figMats = mergedMaterials(this.light);
+    this.figures = new Map(); // id → { fig, head, group, R, ctx, box, sig }
+    this.boards = new Boards(this.scene);
+    this.staticBoards = new StaticBoards(this.scene, this.gl.capabilities.maxTextureSize);
     /** O custo de cada parte do quadro (ms); com ?fps no endereço, aparece no selo. */
-    this.timing = { bonecos: 0, desenho3d: 0, porCima: 0, prepare: 0, encaixe: 0 };
+    this.timing = { bonecos: 0, quadros: 0, camadas: 0, desenho3d: 0, porCima: 0, prepare: 0, encaixe: 0 };
     this.showTiming = typeof location !== 'undefined' && /[?&#]fps/.test(`${location.search}${location.hash}`);
+    this._buildStage();
+    this._compile();
     this._badge();
     this._onKey = (e) => {
       const t = e.target;
@@ -253,45 +327,129 @@ class View3D extends PD.View {
     PD.view3d = this;
   }
 
-  // ------------------------------------------------------------ o palco da etapa 1: chão e a Toca em blocos
+  // ------------------------------------------------------------ o palco: a Toca lida do mapa
   _buildStage() {
-    const map = this.map;
-    const stage = new THREE.Group();
-    // o chão: um plano do tamanho do mapa (e um pouco além: a câmera vê a borda), com a textura da terra da Toca
-    const PAD = 1200;
-    const tex = caveFloorTexture();
-    tex.repeat.set((map.w + 2 * PAD) / FLOOR_TILE, (map.h + 2 * PAD) / FLOOR_TILE);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(map.w + 2 * PAD, map.h + 2 * PAD), new THREE.MeshBasicMaterial({ map: tex }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(map.w / 2, 0, map.h / 2);
-    stage.add(floor);
-    // as pedras da parede (raio e altura do mapa): prismas de 8 lados, juntos numa peça só
-    const rocks = map.props.filter((p) => p.kind === 'rocha');
-    if (rocks.length) {
-      const geo = new THREE.CylinderGeometry(1, 1.12, 1, 8, 1);
-      const mesh = new THREE.InstancedMesh(geo, toonMaterial(this.light, ROCK), rocks.length);
-      const m = new THREE.Matrix4();
-      rocks.forEach((r, i) => {
-        m.compose(new THREE.Vector3(r.x, r.h / 2, r.y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (i * 0.7) % 1), new THREE.Vector3(r.r, r.h, r.r));
-        mesh.setMatrixAt(i, m);
-      });
-      stage.add(mesh);
+    const t0 = performance.now();
+    // o chão fino: a nitidez do 2.5D (no celular em pé, 0,43 de zoom × 2 de densidade = 0,87 ponto por cm)
+    this.toca = buildToca(PD, this, { fine: this.coarse ? 0.92 : 1.2, coarse: 0.12 });
+    this.scene.add(this.toca.group);
+    this._floorReady = !this.toca.jobs.length;
+    const R = this.toca.floorRect;
+    // os objetos pequenos da Toca, em quadro (pintados pelo próprio 2.5D)
+    this.props3d = [];
+    for (const d of this.map.props || []) {
+      const push = BOARD_KINDS[d.kind];
+      if (push === undefined) continue;
+      const x = d.x ?? (d.x0 + d.x1) / 2, y = d.y ?? (d.y0 + d.y1) / 2;
+      if (!R || x < R.x0 || x > R.x1 || y < R.y0 || y > R.y1) continue;
+      const fl = (PD.flora && PD.flora.small[d.kind]) || (PD.city && PD.city.small[d.kind]);
+      if (!fl || !fl.paint || !fl.box) continue;
+      // a estante encosta na parede: o quadro dela fica na frente dela (no comprido), não virado para a câmera
+      const plane = d.kind === 'estante-potes' ? { x: 0, y: 1, at: { x, y: d.y1 } } : null;
+      this.props3d.push({ d, fl, x, y, push, plane, key: `obj${this.props3d.length}`, fade: 0, fades: !!fl.fades });
     }
-    // as caixas de colisão que não são pedra (o caldeirão, as estantes, os barris...): caixas de 1 m
-    const boxes = (map.colliders || []).filter((c) => c.type === 'box' && !rocks.some((r) => r.x > c.x0 && r.x < c.x1 && r.y > c.y0 && r.y < c.y1));
-    if (boxes.length) {
-      const geo = new THREE.BoxGeometry(1, 1, 1);
-      const mesh = new THREE.InstancedMesh(geo, toonMaterial(this.light, BOX), boxes.length);
-      const m = new THREE.Matrix4();
-      boxes.forEach((b, i) => {
-        const w = b.x1 - b.x0, d = b.y1 - b.y0, h = 100;
-        m.compose(new THREE.Vector3((b.x0 + b.x1) / 2, h / 2, (b.y0 + b.y1) / 2), new THREE.Quaternion(), new THREE.Vector3(w, h, d));
-        mesh.setMatrixAt(i, m);
-      });
-      stage.add(mesh);
+    // o fogo do caldeirão: a luz e a sombra (o cubo das coisas paradas, feito uma vez)
+    const pot = this.props3d.find((p) => p.d.kind === 'caldeirao');
+    this.fire = null;
+    if (pot) {
+      this.fire = new THREE.Vector3(pot.x, FIRE_Z, pot.y);
+      LIGHT.uFirePos.value.copy(this.fire);
+      // (a panela não entra: as chamas saem pelos lados dela e iluminam as paredes; com ela, só o pé das pedras acendia)
+      const casters = this.toca.casters.slice();
+      // as estantes, os barris e o caixote: caixas do tamanho deles
+      for (const p of this.props3d) {
+        const d = p.d;
+        if (d.kind === 'caldeirao' || d.kind === 'planta-cogumelo' || d.x0 === undefined) continue;
+        const h = d.h || 90;
+        const g = new THREE.BoxGeometry(d.x1 - d.x0, h, d.y1 - d.y0);
+        g.translate((d.x0 + d.x1) / 2, h / 2, (d.y0 + d.y1) / 2);
+        casters.push({ geometry: g });
+      }
+      // (o cubo é feito uma vez só: a cena parada não muda quando a câmera gira; 256 no celular, 512 no PC)
+      this.shadowRT = bakeFireShadow(this.gl, casters, this.fire, this.coarse ? 256 : 512);
+      this.cubes++;
+      for (const c of casters) if (c.geometry !== this.toca.casters[0].geometry) c.geometry.dispose();
+      LIGHT.uFireShadow.value = this.shadowRT.texture;
+      LIGHT.uFireShadowOn.value = 1;
     }
-    this.scene.add(stage);
-    this.stage = stage;
+    // as camadas do 2.5D que o 3D lê: o escuro (a de 1/4 do _drawAtmosphere) e o chão (sombras e avisos)
+    this.darkTex = null;
+    this.decal = document.createElement('canvas');
+    this.decalCtx = this.decal.getContext('2d');
+    this.decalTex = null;
+    this._glowsAll = PD.flora && PD.flora.glows ? PD.flora.glows(this.map) : [];
+    // sem o brilho redondo do fogo: aqui a luz do fogo de verdade abre o escuro (luz3d.js)
+    this._glowsNoFire = this._glowsAll.filter((g) => g.color !== '#ff9a3c');
+    this.timing.palco = performance.now() - t0;
+  }
+
+  /**
+   * Compila todos os desenhos antes do primeiro quadro 3D, sem travar (até lá, o 2.5D): o palco já está na cena; os
+   * bonecos e os quadros entram com um modelo de mentira só durante a compilação.
+   */
+  _compile() {
+    const dummy = new THREE.BufferGeometry();
+    dummy.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+    const warm = new THREE.Group();
+    // (os de mentira dos quadros ficam guardados até o fim: soltos, o three jogaria fora o programa compilado)
+    this._warmMats = this.boards.sampleMaterials();
+    for (const m of [this.figMats.toon, this.figMats.ink, ...this._warmMats]) warm.add(new THREE.Mesh(dummy, m));
+    // (e os da cabeça do Birim: o boné cortado, a tinta dele e as peças pequenas, que antes compilavam no 1º quadro 3D)
+    if (BIRIM) {
+      this._warmHead = new HeadExtras3D(this.light, BIRIM);
+      warm.add(this._warmHead.group);
+    }
+    warm.traverse((o) => (o.frustumCulled = false));
+    this.scene.add(warm);
+    const done = () => {
+      this.scene.remove(warm);
+      dummy.dispose();
+    };
+    const t0 = performance.now();
+    Promise.resolve()
+      .then(() => this.gl.compileAsync(this.scene, this.camera3))
+      .then(
+        () => {
+          done();
+          if (this.broken || !this.gl) return;
+          this.timing.compilar = performance.now() - t0;
+          this._compiled = true;
+          this._checkReady();
+        },
+        (error) => {
+          done();
+          this._fail('o desenho 3D não compilou', error);
+        },
+      );
+  }
+
+  /** O 3D liga quando os desenhos estão compilados e o chão pintado (até lá, o 2.5D). */
+  _checkReady() {
+    if (this._ready || !this._compiled || !this._floorReady || this.broken) return;
+    this._ready = true;
+    this.setMode(this.mode3d);
+  }
+
+  /** Pinta uns blocos do chão (uns 6 ms por quadro; um bloco no mínimo) e sobe cada pedaço que fica pronto. */
+  _paintFloorSome() {
+    const jobs = this.toca && this.toca.jobs;
+    if (!jobs || !jobs.length) return;
+    const t0 = performance.now();
+    try {
+      do {
+        const tex = jobs.shift()();
+        if (tex && this.gl) this.gl.initTexture(tex);
+      } while (jobs.length && performance.now() - t0 < 6);
+    } catch (error) {
+      jobs.length = 0;
+      this._fail('o chão 3D não pintou', error);
+      return;
+    }
+    this.timing.chao = (this.timing.chao || 0) + performance.now() - t0;
+    if (!jobs.length) {
+      this._floorReady = true;
+      this._checkReady();
+    }
   }
 
   // ------------------------------------------------------------ o selo "Teste 3D" e o girar
@@ -319,63 +477,105 @@ class View3D extends PD.View {
       return b;
     };
     this.modeBtn = btn('2.5D', 'Ver o desenho de sempre no mesmo lugar (para comparar)', () => this.setMode(!this.mode3d));
-    el.append(label, btn('↺', 'Girar a câmera (tecla [)', () => this.turn(-1)), btn('↻', 'Girar a câmera (tecla ])', () => this.turn(1)), btn('⟲', 'Câmera de sempre (tecla \\)', () => this.turn(0)), this.modeBtn);
+    this.turnBtns = [btn('↺', 'Girar a câmera (tecla [)', () => this.turn(-1)), btn('↻', 'Girar a câmera (tecla ])', () => this.turn(1)), btn('⟲', 'Câmera de sempre (tecla \\)', () => this.turn(0))];
+    el.append(label, ...this.turnBtns, this.modeBtn);
     // o toque no selo não vira "andar até" no jogo
     for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'mousedown', 'wheel']) el.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
     document.body.append(el);
     this.badge = el;
     this.badgeLabel = label;
+    this._syncBadge();
+  }
+
+  /** O 3D vale agora? (o botão no 3D, sem erro e o herói na Toca) */
+  get active3d() {
+    return this.mode3d && !this.broken && this.inToca && this._ready;
+  }
+
+  _syncBadge() {
+    if (!this.badge) return;
+    const on = this.active3d;
+    for (const b of this.turnBtns) b.style.display = on && !this.broken ? '' : 'none';
+    this.modeBtn.style.display = this.broken || !this.inToca || !this._ready ? 'none' : '';
+    this.modeBtn.textContent = this.mode3d ? '2.5D' : '3D';
+    this.badgeLabel.textContent = this.broken
+      ? 'Teste 3D (erro: 2.5D)'
+      : !this.inToca
+        ? 'Teste 3D: só na Toca da Cuca'
+        : !this.mode3d
+          ? 'Teste 3D: vendo o 2.5D'
+          : !this._ready
+            ? 'Teste 3D: preparando…'
+            : `3D · ${this.auto.level} · ${String((this.dpr3 || Math.min(this.cam.dpr || 1, LEVEL_DPR[this.auto.level])).toFixed(1)).replace('.', ',')}×`;
   }
 
   /** Gira a câmera: -1 (anti-horário), 1 (horário), 0 (volta ao ângulo de sempre). */
   turn(dir) {
-    if (!this.mode3d || this.broken) return;
+    if (!this.active3d) return;
     this.yawGoal = dir === 0 ? nearestAngle(this.cam.yaw, 0) : this.yawGoal + dir * STEP;
   }
 
-  /** 3D ou o 2.5D de sempre (o 2.5D só existe na câmera de sempre: a câmera volta para ele). */
+  /** Volta para a câmera de sempre (o 2.5D só existe nela). */
+  _resetYaw() {
+    if (this.cam.yaw === 0 && this.yawGoal === 0) return;
+    this.cam.setYaw(0);
+    this.yawGoal = 0;
+    if (this.cam.target) this.cam.follow(this.cam.target);
+    if (this.world && this.world.invalidate) this.world.invalidate();
+  }
+
+  /** 3D ou o 2.5D de sempre, no mesmo lugar (para comparar). */
   setMode(on3d) {
     this.mode3d = on3d && !this.broken;
-    if (!this.mode3d) {
-      this.yawGoal = nearestAngle(this.cam.yaw, 0);
-      this.cam.setYaw(0);
-      this.yawGoal = 0;
-      if (this.world && this.world.invalidate) this.world.invalidate();
-    }
-    this.modeBtn.textContent = this.mode3d ? '2.5D' : '3D';
-    this.badgeLabel.textContent = this.broken ? 'Teste 3D (erro: 2.5D)' : this.mode3d ? 'Teste 3D' : 'Teste 3D: vendo o 2.5D';
-    // (com erro, os botões não fazem mais nada: o selo fica só com o aviso)
-    if (this.broken) for (const b of this.badge.querySelectorAll('button')) b.style.display = 'none';
+    if (!this.active3d) this._resetYaw();
+    this._showGl(this.active3d);
+    this._syncBadge();
+  }
+
+  _showGl(on) {
+    if (this.glCanvas) this.glCanvas.style.visibility = on ? 'visible' : 'hidden';
   }
 
   _fail(why, error) {
     if (this.broken) return;
     this.broken = true;
     console.error(`teste 3D: ${why}; volta para o 2.5D`, error || '');
-    this.cam.setYaw(0);
-    this.yawGoal = 0;
     this.setMode(false);
   }
 
   // ------------------------------------------------------------ um quadro
   frame(now) {
     const t = now ?? performance.now();
-    const dt = this.last ? Math.min(0.05, Math.max(0, (t - this.last) / 1000)) : 1 / 60;
-    if (this.mode3d && !this.broken && Math.abs(this.cam.yaw - this.yawGoal) > 1e-4) {
+    const raw = this.last ? t - this.last : 0;
+    const dt = this.last ? Math.min(0.05, Math.max(0, raw / 1000)) : 1 / 60;
+    // o chão do 3D vai sendo pintado desde a chegada no mapa (sem travar)
+    if (!this.broken) this._paintFloorSome();
+    // a descida automática da qualidade (só olha o 3D desenhando; o intervalo cru, sem o teto de 0,05 s do 2.5D)
+    if (this.active3d) {
+      if (this.auto.note(raw, t)) this._syncBadge();
+    } else this.auto.pause();
+    // o herói está na Toca? (com folga na porta)
+    const hero = this.actors.get(this.followId);
+    const R = this.toca && this.toca.rect;
+    if (hero && hero.ch && R) {
+      const m = this.inToca ? HYST : -HYST;
+      const x = hero.ch.pos.x, y = hero.ch.pos.y;
+      const inside = x > R.x0 - m && x < R.x1 + m && y > R.y0 - m && y < R.y1 + m;
+      if (inside !== this.inToca) {
+        this.inToca = inside;
+        this.setMode(this.mode3d);
+      }
+    }
+    if (this.active3d && Math.abs(this.cam.yaw - this.yawGoal) > 1e-4) {
       // gira com suavidade (uns 0,35 s por toque)
       const k = 1 - Math.exp(-dt * 9);
       let y = this.cam.yaw + (this.yawGoal - this.cam.yaw) * k;
       if (Math.abs(this.yawGoal - y) < 1e-3) y = this.yawGoal;
-      // (deu a volta inteira: é a câmera de sempre de novo, com a Toca pintada)
+      // (deu a volta inteira: a câmera de sempre de novo)
       if (y === this.yawGoal && Math.abs(Math.atan2(Math.sin(y), Math.cos(y))) < 1e-6) y = this.yawGoal = 0;
       this.cam.setYaw(y);
     }
     super.frame(now);
-  }
-
-  /** A câmera de sempre, sem giro (nem girando): a Toca é a pintura do 2.5D. */
-  _flat() {
-    return this.cam.yaw === 0 && this.yawGoal === 0;
   }
 
   // a View do 2.5D faz estas contas com a câmera fixa: aqui elas passam pela câmera (que gira)
@@ -390,171 +590,360 @@ class View3D extends PD.View {
   }
 
   _draw() {
-    if (!this.mode3d || this.broken) return super._draw();
+    if (!this.active3d) {
+      // fora da Toca, vendo o 2.5D ou com erro: o 2.5D inteiro na tela de cima (o fundo dele é opaco)
+      this._glows = this._glowsAll;
+      return super._draw();
+    }
     try {
-      if (this._flat()) this._drawOverPainted();
-      else this._draw3d();
+      this._drawToca();
     } catch (error) {
-      this._overPainted = false;
       this._fail('erro no desenho 3D', error);
+      this._glows = this._glowsAll;
       super._draw();
     }
   }
 
-  /** Desenha a cena 3D na tela WebGL: `full` = com o chão, a Toca em blocos e as sombras; senão só os bonecos. */
-  _renderGl(full) {
+  /** A Toca em 3D, em qualquer giro: o palco, os bonecos e os quadros no WebGL; por cima, o que vem depois do escuro. */
+  _drawToca() {
     const cam = this.cam;
     const W = cam.viewW, H = cam.viewH;
-    const dpr3 = Math.min(cam.dpr, this.maxDpr3);
+    const t0 = performance.now();
+    // o tamanho da tela WebGL e a câmera do three igual à do 2.5D
+    const dpr3 = Math.min(cam.dpr, LEVEL_DPR[this.auto.level]);
     if (this._glSize !== `${W}x${H}x${dpr3}`) {
       this._glSize = `${W}x${H}x${dpr3}`;
       this.gl.setPixelRatio(dpr3);
       this.gl.setSize(W, H, false);
     }
-    this.dpr3 = dpr3;
-    const c3 = this.camera3;
-    this.gl.setClearColor(this.clearColor, full ? 1 : 0);
-    syncCamera(c3, cam, W, H);
-    if (full) {
-      // 1. o palco (o chão, os blocos e as sombras); 2. o vulto de quem está atrás de um bloco (só onde o bloco está na
-      // frente: o teste de profundidade ao contrário); 3. os bonecos por cima (onde aparecem, cobrem o vulto)
-      this.gl.setScissorTest(false);
-      c3.layers.set(0);
-      this.gl.render(this.scene, c3);
-      this.gl.autoClear = false;
-      c3.layers.set(FIG_LAYER);
-      this.scene.overrideMaterial = this.ghostMat;
-      this.gl.render(this.scene, c3);
-      this.scene.overrideMaterial = null;
-      this.gl.render(this.scene, c3);
-      this.gl.autoClear = true;
-      return;
+    if (this.dpr3 !== dpr3) {
+      this.dpr3 = dpr3;
+      this._syncBadge();
     }
-    c3.layers.set(FIG_LAYER);
-    // só os bonecos: limpa e desenha só o retângulo onde eles estão (a tela WebGL inteira é cara no celular; o resto dela
-    // não é copiado para a tela da view)
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const f of this.figures.values()) {
-      const b = f.box;
-      if (!b) continue;
-      x0 = Math.min(x0, b.x0 - cam.viewX);
-      y0 = Math.min(y0, b.y0 - cam.viewY);
-      x1 = Math.max(x1, b.x1 - cam.viewX);
-      y1 = Math.max(y1, b.y1 - cam.viewY);
-    }
-    x0 = Math.max(0, Math.floor(x0));
-    y0 = Math.max(0, Math.floor(y0));
-    x1 = Math.min(W, Math.ceil(x1));
-    y1 = Math.min(H, Math.ceil(y1));
-    if (!(x1 > x0 && y1 > y0)) return;
-    this.gl.setScissorTest(true);
-    this.gl.setScissor(x0, H - y1, x1 - x0, y1 - y0); // (no WebGL o y conta de baixo para cima)
-    this.gl.render(this.scene, this.camera3);
-    this.gl.setScissorTest(false);
-  }
-
-  /**
-   * A câmera de sempre: o desenho do 2.5D inteiro (a Toca pintada, as sombras, os bichos, o escuro, os nomes...), com
-   * cada boneco 3D copiado no lugar do desenho 2.5D dele (`_actorDrawable`), na mesma vez da ordem de pintura.
-   */
-  _drawOverPainted() {
-    const t0 = performance.now();
+    syncCamera(this.camera3, cam, W, H);
+    this.camera3.updateMatrixWorld();
+    const e = this.camera3.matrixWorld.elements;
+    // a direção da câmera no chão (para o "na frente" de cada ponto) e o tamanho da tela em px
+    DP.set(-e[8], 0, -e[10]).normalize();
+    WINDOW.uFwd.value.set(DP.x, DP.z);
+    LIGHT.uViewPx.value.set(Math.round(W * dpr3), Math.round(H * dpr3));
+    this.toca.setInk(cam.zoom, dpr3);
+    // o fogo treme com as chamas do 2.5D
+    const time = (this.last || t0) / 1000;
+    LIGHT.uFireK.value = this.fire ? fireFlicker(time) : 0;
     this._updateFigures();
     const t1 = performance.now();
-    this._renderGl(false);
-    // (o aparelho falhou no meio deste desenho — o shader não compilou: este quadro já sai do 2.5D, sem boneco vazio)
-    if (this.broken) return super._draw();
+    // (os bichos guardam as bolas do corpo deste quadro: a sombra deles no fogo)
+    for (const a of this.actors.values()) if (a.creature) keepParts(a.creature);
+    const actors = this._drawables();
+    this._updateSpheres(actors);
+    this._updateBoards(actors, time);
+    this._updateWindows(actors);
     const t2 = performance.now();
-    this._overPainted = true;
-    try {
-      super._draw();
-    } finally {
-      this._overPainted = false;
-    }
-    this._noteTiming(t0, t1, t2, performance.now());
-  }
-
-  /** No desenho do 2.5D, o boneco de cada jogador vira a cópia do boneco 3D dele (a sombra e o resto ficam do 2.5D). */
-  _actorDrawable(a) {
-    const d = super._actorDrawable(a);
-    if (!this._overPainted || !d || a.creature) return d;
-    const f = this.figures.get(a.id);
-    if (!f || !f.box) return d;
-    const alpha = this._conversationAlpha(a);
-    d.draw = (c) => {
-      if (alpha < 0.02) return;
-      c.save();
-      if (alpha <= 0.98) c.globalAlpha *= alpha;
-      this._blit(c, f.box);
-      c.restore();
-    };
-    return d;
-  }
-
-  /** Copia da tela WebGL o pedaço `b` (em px de tela do mundo, os do cam.p) para o mesmo lugar da tela da view. */
-  _blit(c, b) {
-    const cam = this.cam, k = this.dpr3;
-    const cw = this.glCanvas.width, chh = this.glCanvas.height;
-    const sx = (b.x0 - cam.viewX) * k, sy = (b.y0 - cam.viewY) * k;
-    const x0 = Math.max(0, Math.floor(sx)), y0 = Math.max(0, Math.floor(sy));
-    const x1 = Math.min(cw, Math.ceil(sx + (b.x1 - b.x0) * k)), y1 = Math.min(chh, Math.ceil(sy + (b.y1 - b.y0) * k));
-    if (!(x1 > x0 && y1 > y0)) return;
-    c.drawImage(this.glCanvas, x0, y0, x1 - x0, y1 - y0, cam.viewX + x0 / k, cam.viewY + y0 / k, (x1 - x0) / k, (y1 - y0) / k);
-  }
-
-  /** Girando: tudo em 3D (a Toca em blocos) e, por cima, o que o 2.5D pinta solto (bichos, escuro, nomes, balões). */
-  _draw3d() {
-    const cam = this.cam;
-    const ctx = this.ctx;
-    const dpr = cam.dpr;
-    const t0 = performance.now();
-    this._updateFigures();
-    const t1 = performance.now();
-    this._renderGl(true);
+    this._updateDark();
+    this._updateDecal(actors);
+    const t3 = performance.now();
+    this.gl.render(this.scene, this.camera3);
     if (this.broken) {
       // (falhou no meio do desenho: a câmera já voltou para a de sempre; refaz o enquadramento e o quadro sai do 2.5D)
       cam.follow(cam.target);
+      this._glows = this._glowsAll;
       return super._draw();
     }
+    const t4 = performance.now();
+    // ---- a tela de cima: só o que o 2.5D pinta depois do escuro
+    const ctx = this.ctx;
+    const dpr = cam.dpr;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.glCanvas, 0, 0, this.canvas.width, this.canvas.height);
-    const t2 = performance.now();
-    // ---- por cima, como no 2.5D (com a câmera do mundo)
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, -cam.viewX * dpr, -cam.viewY * dpr);
-    if (this.warnings && this.warnings.length) this._drawWarnings(ctx);
-    // os bichos e NPCs: ainda pintados pelo 2.5D (do mais longe para o mais perto)
-    const seen = this._onScreen();
-    const painted = [...this.actors.values()]
-      .filter((a) => a.creature)
-      .map((a) => ({ a, d: this._actorDrawable(a), depth: cam.depth({ x: a.creature.pos.x, y: a.creature.pos.y, z: 0 }) }))
-      .filter((o) => o.d && (!o.d.bounds || seen(o.d.bounds)))
-      .sort((p, q) => p.depth - q.depth);
-    for (const o of painted) if (o.d.drawShadow) o.d.drawShadow(ctx);
-    for (const o of painted) o.d.draw(ctx);
-    ctx.setTransform(dpr, 0, 0, dpr, -cam.viewX * dpr, -cam.viewY * dpr);
-    this._drawAtmosphere(ctx);
     this._drawRain(ctx);
     this._drawVeilMotes(ctx);
+    this._drawHawk(ctx);
     this._drawNames(ctx);
     this._drawSleep(ctx);
     this._drawSpeech(ctx);
-    this._noteTiming(t0, t1, t2, performance.now());
+    this._noteTiming([t0, t1, t2, t3, t4, performance.now()]);
   }
 
-  /** Quanto cada parte custa (ms, média suave): os bonecos (as partes e o encaixe), o 3D e o 2D (a pintura ou o por cima). */
-  _noteTiming(t0, t1, t2, t3) {
+  /** Os desenháveis do 2.5D de cada um (com os efeitos e a fumaça de virar), como no _draw do 2.5D. */
+  _drawables() {
+    const seen = this._onScreen();
+    const list = [];
+    for (const a of this.actors.values()) {
+      const d = this._actorDrawable(a);
+      if (!d) continue;
+      if (a.levelFx || a.consumeFx) this._withFx(d, a);
+      d.actor = a;
+      d.seen = !d.bounds || seen(d.bounds);
+      list.push(d);
+    }
+    if (this._smokes && this._smokes.length) {
+      const smokes = [];
+      this._smokeDrawables(smokes, seen);
+      for (const s of smokes) {
+        s.seen = true;
+        list.push(s);
+      }
+    }
+    return list;
+  }
+
+  /**
+   * As sombras dos bonecos pelo fogo: as bolas de cada um (o Birim pelo esqueleto; os bichos pelas bolas do corpo), os
+   * mais perto do fogo primeiro, até 4 grupos e 32 bolas (luz3d.js). Na baixa, só o Birim.
+   */
+  _updateSpheres(actors) {
+    const fire = this.fire;
+    if (!fire) return;
+    const groups = [];
+    for (const d of actors) {
+      const a = d.actor;
+      if (!a || !d.seen) continue;
+      const balls = [];
+      if (a.creature) {
+        if (this.auto.level === 'baixa') continue;
+        creatureBalls(a.creature.__parts, 8, balls);
+      } else if (a.rig) {
+        const app = a.appearance;
+        const hs = (app && app.modelo && app.modelo.headScale) || PD.BODY.headScale || 1;
+        rigBalls(a.rig, hs, balls);
+      }
+      if (!balls.length) continue;
+      const { cx, cy, cz, R } = groupSphere(balls);
+      const dist = Math.hypot(cx - fire.x, cy - fire.z);
+      if (dist - R > LIGHT.uFireR.value) continue;
+      groups.push({ balls, cx, cy, cz, R, dist, hero: !!d.primary });
+    }
+    // o herói sempre; depois os mais perto do fogo
+    groups.sort((p, q) => (p.hero !== q.hero ? (p.hero ? -1 : 1) : p.dist - q.dist));
+    const S = LIGHT.uSph.value, G = LIGHT.uGrp.value, I = LIGHT.uGrpIdx.value;
+    let k = 0, g = 0;
+    for (const grp of groups) {
+      if (g >= MAX_GROUPS || k + grp.balls.length / 4 > MAX_SPHERES) continue;
+      const start = k;
+      for (let i = 0; i < grp.balls.length; i += 4) S[k++].set(grp.balls[i], grp.balls[i + 2], grp.balls[i + 1], grp.balls[i + 3]);
+      G[g].set(grp.cx, grp.cz, grp.cy, grp.R);
+      I[g].set(start, k);
+      g++;
+    }
+    LIGHT.uGrpN.value = g;
+    this.timing.bolas = k;
+  }
+
+  /** Os bichos, a fumaça e os objetos pequenos da Toca: cada um num quadro em pé, pintado pelo 2.5D. */
+  _updateBoards(actors, time) {
+    const cam = this.cam;
+    const B = this.boards, SB = this.staticBoards;
+    B.begin(cam, this.camera3, this.dpr3);
+    const camKey = `${cam.zoom.toFixed(4)}|${cam.yaw.toFixed(4)}|${this.dpr3}`;
+    for (const d of actors) {
+      if (!d.seen || !d.bounds) continue;
+      const a = d.actor;
+      if (a && !a.creature) {
+        // o boneco 3D: só os efeitos (subir de nível, beber) vão em quadro, na frente dele
+        if (!(a.levelFx || a.consumeFx)) continue;
+        const own = d.draw;
+        const fx = { ...d, draw: own };
+        // (o desenho do 2.5D passa os efeitos em volta do boneco: aqui o boneco não, só os efeitos)
+        const painter = a.renderer;
+        a.renderer = { ...painter, draw() {}, drawCached() {} };
+        try {
+          B.show({ key: `fx${a.id}`, anchor: { x: a.ch.pos.x, y: a.ch.pos.y, z: a.ch.groundZ || 0 }, box: d.bounds, paint: (c) => fx.draw(c), stamp: null, push: 40 });
+        } finally {
+          a.renderer = painter;
+        }
+        continue;
+      }
+      const foot = a && a.creature ? a.creature.pos : null;
+      const anchor = foot ? { x: foot.x, y: foot.y, z: foot.z || 0 } : { x: (d.fp.x0 + d.fp.x1) / 2, y: (d.fp.y0 + d.fp.y1) / 2, z: 0 };
+      const push = a ? 30 : 0;
+      B.show({ key: a ? `b${a.id}` : `smoke${d.fp.x0.toFixed(0)}${d.fp.y0.toFixed(0)}`, anchor, box: d.bounds, paint: d.draw, stamp: null, push, order: 1 });
+    }
+    // os objetos: repintados só quando a câmera muda, todos numa tela só (o fogo, as bolhas e o vapor do caldeirão:
+    // todo quadro, à parte, num quadro comum)
+    SB.begin(B, camKey);
+    for (const p of this.props3d) {
+      const box = p.fl.box(cam, p.d, 0);
+      const anchor = { x: p.x, y: p.y, z: 0 };
+      const ink = Math.max(1, 1.05 * cam.zoom);
+      SB.add({ key: p.key, anchor, plane: p.plane, box, paint: (c) => withTurnedBox(cam, () => p.fl.paint(c, cam, p.d, 0, ink)), stamp: camKey, push: p.push, fade: p.fade, shadowed: p.d.kind !== 'caldeirao' });
+      if (p.fl.overlay) {
+        B.show({ key: `${p.key}+`, anchor, box, paint: (c) => p.fl.overlay(c, cam, p.d, 0, time), stamp: null, push: p.push + 8, shadowed: false, order: 2 });
+      }
+    }
+    this.timing.atlas = SB.end();
+    B.end();
+    this.timing.pintados = B.painted + SB.painted;
+  }
+
+  /**
+   * A janela (world.js): cada um que está atrás de uma coisa em pé ganha um círculo onde ela fica transparente. Aqui o
+   * círculo vale para tudo que está na frente dele (ponto a ponto, no shader); o fade de cada coisa sobe e desce como no
+   * 2.5D.
+   */
+  _updateWindows(actors) {
+    const cam = this.cam;
+    const dt = this.world._dt || 1 / 60;
+    const dpr3 = this.dpr3;
+    const H = cam.viewH;
+    const fwd = WINDOW.uFwd.value;
+    const depthOf = (x, y) => x * fwd.x + y * fwd.y;
+    // as janelas: o herói primeiro, depois quem estiver mais perto dele (até 6)
+    const hero = actors.find((d) => d.primary);
+    const list = actors.filter((d) => d.actor && d.seen && (d.body || d.bounds));
+    if (hero) list.sort((p, q) => (p === hero ? -1 : q === hero ? 1 : 0));
+    const wins = [];
+    for (const d of list.slice(0, MAX_WINDOWS)) {
+      const bb = d.body || d.bounds;
+      const a = d.actor;
+      const pos = a.creature ? a.creature.pos : a.ch.pos;
+      wins.push({ x: (bb.x0 + bb.x1) / 2, y: (bb.y0 + bb.y1) / 2, r: Math.max(bb.x1 - bb.x0, bb.y1 - bb.y0) * 0.62, bb, depth: depthOf(pos.x, pos.y) });
+    }
+    WINDOW.uWinCount.value = wins.length;
+    wins.forEach((w, i) => WINDOW.uWin.value[i].set((w.x - cam.viewX) * dpr3, (H - (w.y - cam.viewY)) * dpr3, w.r * dpr3, w.depth));
+    const overlap = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+    const covers = (box, near) => wins.some((w) => overlap(box, w.bb) && near < w.depth - 12);
+    // as pedras (a caixa na tela pelos 8 cantos da caixa delas)
+    const T = this.toca;
+    const data = T.fadeTex.image.data;
+    let changed = false;
+    // girando, as pedras altas do lado da câmera abaixam (toca3d.js, rockThin); na câmera de sempre, nada
+    const TR = T.rect || T.floorRect;
+    T.rocks.forEach((r, i) => {
+      const o = r.o;
+      const thin = rockThin(o, cam.yaw, fwd, TR);
+      const tv = Math.round(thin * 255);
+      if (data[i * 4 + 1] !== tv) {
+        data[i * 4 + 1] = tv;
+        changed = true;
+      }
+      const hNow = o.h * (1 - tv / 255);
+      let target = 0;
+      if (wins.length) {
+        const ext = Math.max(o.rx, o.ry) * 1.15;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const dx of [-ext, ext]) for (const dy of [-ext, ext]) for (const z of [0, hNow]) {
+          const p = cam.p({ x: o.x + dx, y: o.y + dy, z });
+          x0 = Math.min(x0, p.x);
+          y0 = Math.min(y0, p.y);
+          x1 = Math.max(x1, p.x);
+          y1 = Math.max(y1, p.y);
+        }
+        if (covers({ x0, y0, x1, y1 }, depthOf(o.x, o.y) - ext)) target = 1;
+      }
+      const f = M.damp(T.fades[i], target, 10, dt);
+      T.fades[i] = f < 0.005 ? 0 : f;
+      const v = Math.round(T.fades[i] * 255);
+      if (data[i * 4] !== v) {
+        data[i * 4] = v;
+        changed = true;
+      }
+    });
+    if (changed) T.fadeTex.needsUpdate = true;
+    // as duas passadas da janela só quando alguma pedra está abrindo (o shader separa em 0,02 = 6 de 255): no resto do
+    // tempo, quatro chamadas a menos
+    let opening = false;
+    for (let i = 0; i < T.rocks.length && !opening; i++) opening = data[i * 4] >= 6;
+    for (let j = 2; j < T.rockMeshes.length; j++) T.rockMeshes[j].visible = opening;
+    // os objetos que ficam transparentes (as estantes)
+    for (const p of this.props3d) {
+      if (!p.fades) continue;
+      const box = p.fl.box(cam, p.d, 0);
+      const ext = p.d.x0 !== undefined ? Math.max(p.d.x1 - p.d.x0, p.d.y1 - p.d.y0) / 2 : p.d.r || 30;
+      const target = wins.length && covers(box, depthOf(p.x, p.y) - ext) ? 1 : 0;
+      p.fade = M.damp(p.fade, target, 10, dt);
+      if (p.fade < 0.005) p.fade = 0;
+    }
+  }
+
+  /** O escuro do 2.5D (o mesmo código: _drawAtmosphere), numa textura que cada material aplica no seu ponto. */
+  _updateDark() {
+    this._glows = this.literalDark ? this._glowsAll : this._glowsNoFire;
+    // (o teto: o buraco do brilho do fogo no 2.5D tem alfa até 0,77)
+    LIGHT.uDarkOpen.value = this.literalDark ? 0 : 0.77;
+    // (quando não há escuro nenhum o 2.5D sai antes de limpar a camada: limpa aqui para não ficar o escuro velho)
+    if (this._atmLayer) this._atmLayer.getContext('2d').clearRect(0, 0, this._atmLayer.width, this._atmLayer.height);
+    const stub = this._stubCtx || (this._stubCtx = { save() {}, restore() {}, setTransform() {}, drawImage() {} });
+    this._drawAtmosphere(stub);
+    // o tom do escuro desta hora: o do escuro da caverna e o da noite, cada um com o seu peso (view.js)
+    const atm = this.atm;
+    if (atm) {
+      const a = Math.min(0.7, (atm.dark || 0) * 1.15), n = Math.min(0.78, (atm.night || 0) * 0.78);
+      const w = n / (a + n || 1);
+      LIGHT.uDarkTint.value.set((4 + 2 * w) / 255, (14 - 2 * w) / 255, (18 + 16 * w) / 255);
+    }
+    const layer = this._atmLayer;
+    if (!layer) {
+      LIGHT.uDarkOn.value = 0;
+      return;
+    }
+    if (!this.darkTex || this.darkTex.image !== layer) {
+      if (this.darkTex) this.darkTex.dispose();
+      this.darkTex = new THREE.CanvasTexture(layer);
+      this.darkTex.colorSpace = THREE.NoColorSpace;
+      this.darkTex.premultiplyAlpha = true;
+      this.darkTex.generateMipmaps = false;
+      this.darkTex.minFilter = THREE.LinearFilter;
+      LIGHT.uDark.value = this.darkTex;
+    }
+    this.darkTex.needsUpdate = true;
+    LIGHT.uDarkOn.value = 1;
+  }
+
+  /** O chão do 2.5D por cima do chão pintado: os avisos dos golpes e as sombras de cada um (como o 2.5D pinta). */
+  _updateDecal(actors) {
+    const cam = this.cam;
+    const Q = 2;
+    const w = Math.ceil(cam.viewW / Q), h = Math.ceil(cam.viewH / Q);
+    const c = this.decal;
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+      if (this.decalTex) this.decalTex.dispose();
+      this.decalTex = new THREE.CanvasTexture(c);
+      this.decalTex.colorSpace = THREE.NoColorSpace;
+      this.decalTex.premultiplyAlpha = true;
+      this.decalTex.generateMipmaps = false;
+      this.decalTex.minFilter = THREE.LinearFilter;
+      DECAL.uDecal.value = this.decalTex;
+    }
+    const ctx = this.decalCtx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.setTransform(1 / Q, 0, 0, 1 / Q, -cam.viewX / Q, -cam.viewY / Q);
+    if (this.warnings && this.warnings.length) this._drawWarnings(ctx);
+    const fire = this.fire;
+    for (const d of actors) {
+      if (!d.seen || !d.drawShadow) continue;
+      // perto do fogo, a sombra do sol clareia (lá vale a sombra do fogo; a mesma conta da máscara do chão, toca3d.js)
+      let k = 1;
+      if (fire && d.fp) {
+        const x = (d.fp.x0 + d.fp.x1) / 2, y = (d.fp.y0 + d.fp.y1) / 2;
+        k = 1 - 0.5 * M.smoothstep(0.27, 0.82, LIGHT.uFireK.value * fireFall(Math.hypot(x - fire.x, y - fire.z)));
+      }
+      ctx.globalAlpha = k;
+      d.drawShadow(ctx);
+      ctx.globalAlpha = 1;
+    }
+    this.decalTex.needsUpdate = true;
+    DECAL.uDecalOn.value = 1;
+  }
+
+  /** Quanto cada parte custa (ms, média suave). */
+  _noteTiming(t) {
     const T = this.timing;
     const k = 0.1;
-    T.bonecos += (t1 - t0 - T.bonecos) * k;
-    T.desenho3d += (t2 - t1 - T.desenho3d) * k;
-    T.porCima += (t3 - t2 - T.porCima) * k;
-    // (com erro, ou vendo o 2.5D para comparar, o selo já diz o que vale: o erro pode chegar no meio deste quadro)
-    if (this.broken || !this.mode3d) return;
-    const label = this._flat() ? 'Teste 3D' : 'Teste 3D · Toca em blocos';
-    if (this.showTiming && (this._timingShown || 0) + 500 < t3) {
-      this._timingShown = t3;
-      this.badgeLabel.textContent = `${label} · bonecos ${T.bonecos.toFixed(1)} · 3D ${T.desenho3d.toFixed(1)} · 2D ${T.porCima.toFixed(1)} ms`;
-    } else if (!this.showTiming && this.badgeLabel.textContent !== label) this.badgeLabel.textContent = label;
+    const names = ['bonecos', 'quadros', 'camadas', 'desenho3d', 'porCima'];
+    names.forEach((n, i) => (T[n] += (t[i + 1] - t[i] - T[n]) * k));
+    T.total = t[t.length - 1] - t[0];
+    if (this.broken || !this.active3d) return;
+    const now = t[t.length - 1];
+    if (this.showTiming && (this._timingShown || 0) + 500 < now) {
+      this._timingShown = now;
+      const sum = names.reduce((s, n) => s + T[n], 0);
+      this.badgeLabel.textContent = `3D ${this.auto.level} dpr ${this.dpr3} · ${sum.toFixed(1)} ms (bonecos ${T.bonecos.toFixed(1)} · 3D ${T.desenho3d.toFixed(1)})`;
+    }
   }
 
   /** Cada personagem com esqueleto (o Birim de cada jogador) em 3D, na pose deste quadro. */
@@ -580,20 +969,16 @@ class View3D extends PD.View {
       if (!f) {
         const R = new PD.CharacterRenderer(this.cam);
         R.__capturing = true;
-        const fig = new Figure3D(this.light);
+        const fig = new Figure3D(this.figMats);
         const head = new HeadExtras3D(this.light, BIRIM);
-        const shadow = new THREE.Mesh(new THREE.CircleGeometry(24, 32), new THREE.MeshBasicMaterial({ color: 0x1b100d, transparent: true, opacity: 0.32, depthWrite: false }));
-        shadow.rotation.x = -Math.PI / 2;
-        shadow.scale.set(1, 0.8, 1);
         const group = new THREE.Group();
-        group.add(fig.group, head.group, shadow);
+        group.add(fig.group, head.group);
         this.scene.add(group);
-        f = { R, fig, head, shadow, group, ctx: fakeCtx() };
+        f = { R, fig, head, group, ctx: fakeCtx() };
         this.figures.set(a.id, f);
       }
       f.group.visible = true;
       const ch = a.ch;
-      f.shadow.position.set(ch.pos.x, 0.4 + (ch.groundZ || 0), ch.pos.y);
       const app = a.appearance || (PD.classes.playerAppearance || PD.classes.appearanceOf)(ch);
       // parado (a pose não mudou mais que ¼ de pixel desde a última montagem, como o cache do 2.5D): nada a refazer
       const sig = rigNumbers(a.rig);
@@ -604,7 +989,6 @@ class View3D extends PD.View {
         const items = f.R.prepare(f.ctx, a.rig, ch.look, ch.equipped, app);
         const box = f.boxRaw || (f.boxRaw = {});
         const parts = partsOf(items, box);
-        // (a folga: o boné, os óculos e os olhos não são bolas; e o traço de fora)
         const m = 9 * zoom + 4;
         f.box = box.x1 > box.x0 ? { x0: box.x0 - m, y0: box.y0 - m, x1: box.x1 + m, y1: box.y1 + m } : null;
         const tf = performance.now();
@@ -618,9 +1002,8 @@ class View3D extends PD.View {
       const isBirim = !!(app && app.id === 'birim' && BIRIM);
       f.head.group.visible = isBirim;
       if (isBirim) {
-        const headPiece = f.fig.pieces.get('cabeca|cabeca|0');
         f.head.setInkWidth(inkW * 0.9);
-        f.head.update(headBase(a.rig, app.modelo), headPiece ? headPiece.mesh : null, app.modelo, ch.look || {});
+        f.head.update(headBase(a.rig, app.modelo), f.fig.meshOf('cabeca|cabeca|0'), app.modelo, ch.look || {});
       }
     }
     for (const [id, f] of this.figures) {
@@ -630,18 +1013,64 @@ class View3D extends PD.View {
     }
   }
 
-  /** Solta um boneco: o corpo, a cabeça e a sombra. */
+  /** Os números do 3D agora (para os testes e o medidor): ligado, nível, densidade, chamadas, triângulos, tempos. */
+  stats3d() {
+    const info = this.gl ? this.gl.info : null;
+    return {
+      ativo: this.active3d,
+      pronto: !!this._ready,
+      naToca: this.inToca,
+      nivel: this.auto.level,
+      fixo: this.auto.fixed,
+      dpr: this.dpr3,
+      msaa: this.msaa,
+      calls: info ? info.render.calls : 0,
+      tris: info ? info.render.triangles : 0,
+      programs: info && info.programs ? info.programs.length : 0,
+      texturas: info ? info.memory.textures : 0,
+      texturasMB: this._textureMB(),
+      cubos: this.cubes,
+      janelas: WINDOW.uWinCount.value,
+      sombras: LIGHT.uGrpN.value,
+      bolas: this.timing.bolas || 0,
+      yaw: this.cam.yaw,
+      ms: { ...this.timing },
+    };
+  }
+
+  /**
+   * A memória das texturas da cena (MB, conta aproximada: 4 bytes por ponto, mais um terço com os mipmaps, 6 faces no
+   * cubo da sombra do fogo). O alvo no celular é até 32 MB.
+   */
+  _textureMB() {
+    if (!this.scene) return 0;
+    const seen = new Set();
+    let bytes = 0;
+    const add = (t) => {
+      if (!t || !t.isTexture || seen.has(t)) return;
+      seen.add(t);
+      const img = t.image;
+      const w = (img && (img.width || (img[0] && img[0].width))) || 0;
+      const h = (img && (img.height || (img[0] && img[0].height))) || 0;
+      bytes += w * h * 4 * (t.isCubeTexture || (t.isRenderTargetTexture && t.image && t.image.depth === 6) ? 6 : 1) * (t.generateMipmaps ? 4 / 3 : 1);
+    };
+    this.scene.traverse((o) => {
+      const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of mats) for (const u of Object.values(m.uniforms || {})) add(u && u.value);
+    });
+    return Math.round((bytes / 1048576) * 10) / 10;
+  }
+
+  /** Solta um boneco: o corpo e a cabeça. */
   _disposeFigure(f) {
     if (f.group.parent) f.group.parent.remove(f.group);
     f.fig.dispose();
     f.head.dispose();
-    f.shadow.geometry.dispose();
-    f.shadow.material.dispose();
   }
 
   /**
-   * Solta a parte 3D: o selo, as teclas, os bonecos, o palco e a tela WebGL. Também serve pela metade (o construtor que
-   * falhou), por isso confere o que já existe.
+   * Solta a parte 3D: o selo, as teclas, os bonecos, os quadros, o palco e a tela WebGL. Também serve pela metade (o
+   * construtor que falhou), por isso confere o que já existe.
    */
   _dispose3d() {
     if (this._onKey) window.removeEventListener('keydown', this._onKey);
@@ -650,19 +1079,35 @@ class View3D extends PD.View {
       for (const f of this.figures.values()) this._disposeFigure(f);
       this.figures.clear();
     }
-    if (this.scene) {
-      this.scene.traverse((o) => {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material && o.material.map) o.material.map.dispose(); // (a textura do chão)
-        if (o.material && o.material.dispose) o.material.dispose();
-      });
+    if (this.boards) this.boards.dispose();
+    if (this.staticBoards) this.staticBoards.dispose();
+    if (this._warmMats) for (const m of this._warmMats) m.dispose();
+    if (this._warmHead) this._warmHead.dispose();
+    this._warmHead = null;
+    if (this.toca) this.toca.dispose();
+    if (this.figMats) {
+      this.figMats.toon.dispose();
+      this.figMats.ink.dispose();
     }
-    if (this.ghostMat) this.ghostMat.dispose();
+    if (this.shadowRT) this.shadowRT.dispose();
+    if (this.darkTex) this.darkTex.dispose();
+    if (this.decalTex) this.decalTex.dispose();
+    LIGHT.uFireShadow.value = null;
+    LIGHT.uFireShadowOn.value = 0;
+    LIGHT.uGrpN.value = 0;
+    LIGHT.uDark.value = null;
+    LIGHT.uDarkOn.value = 0;
+    LIGHT.uFireK.value = 0;
+    DECAL.uDecal.value = null;
+    DECAL.uDecalOn.value = 0;
+    WINDOW.uFades.value = null;
+    WINDOW.uWinCount.value = 0;
     if (this.glCanvas && this._onLost) this.glCanvas.removeEventListener('webglcontextlost', this._onLost);
     if (this.gl) {
       this.gl.dispose();
       this.gl.forceContextLoss();
     }
+    if (this.glCanvas) this.glCanvas.remove();
     if (PD.view3d === this) PD.view3d = null;
   }
 

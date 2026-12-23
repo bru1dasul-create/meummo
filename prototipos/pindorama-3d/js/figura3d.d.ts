@@ -14,13 +14,22 @@ export function toonMaterial(light: THREE.Vector3, mat: Paint, opts?: Record<str
 export function setToonColors(m: THREE.ShaderMaterial, mat: Paint): void;
 export function inkMaterial(light: THREE.Vector3, opts?: Record<string, unknown>): THREE.ShaderMaterial;
 export function rigidFit(a: THREE.Vector3[], b: THREE.Vector3[]): { q: THREE.Quaternion; t: THREE.Vector3; err: number };
+export const FIT_TOL: number;
+export function tonesOf(mat: Paint): Uint8Array;
+export function mergedMaterials(light: THREE.Vector3): { toon: THREE.ShaderMaterial; ink: THREE.ShaderMaterial };
 export class Figure3D {
-  constructor(light: THREE.Vector3);
+  constructor(mats: { toon: THREE.ShaderMaterial; ink: THREE.ShaderMaterial }, opts?: { tol?: number });
   group: THREE.Group;
+  mesh: THREE.Mesh;
+  inkMesh: THREE.Mesh;
+  tol: number;
   rebuilds: number;
-  pieces: Map<string, { mesh: THREE.Mesh; inkMesh: THREE.Mesh; ref: THREE.Vector3[]; radii: number[] }>;
+  verts: number;
+  tris: number;
+  pieces: Map<string, { g: THREE.BufferGeometry; m: THREE.Matrix4; ref: THREE.Vector3[]; radii: number[]; on: boolean; shapes: unknown[] }>;
   setInkWidth(cm: number): void;
   update(parts: Part[]): void;
+  meshOf(key: string): THREE.Mesh | null;
   dispose(): void;
 }
 export function skinY(model: { HEAD: { spheres?: { p: number[]; r: number; apart?: boolean }[] } }, x: number, z: number): number;

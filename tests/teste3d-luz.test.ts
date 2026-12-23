@@ -1,0 +1,135 @@
+// O teste 3D (prototipos/pindorama-3d/, da [arte]), etapa 2: a luz da Toca (luz3d.js). A queda da luz do fogo (a mesma
+// conta no JavaScript e nos shaders), o tremor das chamas, a luz que soma sem estourar o branco e o escuro do 2.5D aberto
+// pelo fogo: sem fogo, a conta é exatamente a do 2.5D (a camada por cima, "source-over"); com fogo, só o tom escuro abre
+// (até 77%) e as cores dos brilhos (a poção verde, os cogumelos, a luz da Cuca) ficam.
+//
+// Os shaders não rodam em node: o teste confere que o texto deles tem a mesma conta que as cópias daqui, e as cópias
+// mostram o que a conta faz.
+
+import { describe, expect, it } from 'vitest';
+import { LIGHT, LIGHT_GLSL, MAX_GROUPS, MAX_SPHERES, fireFall, fireFlicker } from '../prototipos/pindorama-3d/js/luz3d.js';
+
+const flat = (s: string) => s.replace(/\s+/g, ' ');
+type V3 = [number, number, number];
+type V4 = [number, number, number, number];
+
+/** O `darken` do shader, igual: `srgb` = a cor do 3D; `D` = a camada do 2.5D (pré-multiplicada, como sai do canvas). */
+function darken(srgb: V3, D: V4, E: number, open: number, tint: V3): V3 {
+  const k = 1 - open * (1 - Math.exp(-3.2 * E));
+  return srgb.map((c, i) => c * (1 - D[3] * k) + Math.max(D[i] - D[3] * tint[i] * (1 - k), 0)) as V3;
+}
+/** A camada por cima (pré-multiplicada), como o canvas do 2.5D faz. */
+const sourceOver = (srgb: V3, D: V4): V3 => srgb.map((c, i) => c * (1 - D[3]) + D[i]) as V3;
+/** O `fireAdd` do shader, igual (num canal): a luz do fogo soma e satura macio, sem passar do branco. */
+const fireAdd = (lin: number, fire: number, E: number, gain: number) => 1 - (1 - lin) * Math.exp(-lin * fire * E * gain);
+
+/** Números de mentira, sempre os mesmos (o teste não pode mudar de uma vez para a outra). */
+function seeded(seed: number) {
+  let s = seed >>> 0;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+}
+
+describe('a luz do fogo (teste 3D)', () => {
+  it('cai com a distância: tudo no pé do fogo, metade a 3,8 m e nada a partir de 14 m', () => {
+    expect(fireFall(0)).toBe(1);
+    expect(fireFall(LIGHT.uFireHalf.value)).toBeCloseTo(0.5, 10);
+    expect(fireFall(LIGHT.uFireR.value)).toBe(0);
+    expect(fireFall(LIGHT.uFireR.value * 2)).toBe(0);
+    let last = Infinity;
+    for (let d = 0; d <= LIGHT.uFireR.value; d += 5) {
+      const f = fireFall(d);
+      expect(f).toBeLessThanOrEqual(last);
+      last = f;
+    }
+  });
+
+  it('o JavaScript e os shaders fazem a mesma conta da queda e da soma da luz', () => {
+    const glsl = flat(LIGHT_GLSL);
+    expect(glsl).toContain('float q = d / uFireHalf; return (1.0 - smoothstep(0.75 * uFireR, uFireR, d)) / (1.0 + q * q);');
+    expect(glsl).toContain('return 1.0 - (1.0 - lin) * exp(-lin * uFireColor * (E * uFireGain));');
+  });
+
+  it('as chamas tremem entre 87% e 113%', () => {
+    let lo = Infinity, hi = -Infinity;
+    for (let t = 0; t < 20; t += 0.003) {
+      lo = Math.min(lo, fireFlicker(t));
+      hi = Math.max(hi, fireFlicker(t));
+    }
+    expect(lo).toBeGreaterThanOrEqual(0.87);
+    expect(hi).toBeLessThanOrEqual(1.13);
+    expect(hi - lo).toBeGreaterThan(0.15);
+  });
+
+  it('a luz soma sem passar do branco, e o preto continua preto', () => {
+    const gain = LIGHT.uFireGain.value;
+    for (const lin of [0, 0.01, 0.1, 0.5, 0.9, 1]) {
+      for (const E of [0, 0.05, 0.5, 5, 50]) {
+        const c = fireAdd(lin, 1, E, gain);
+        expect(c).toBeGreaterThanOrEqual(lin - 1e-12);
+        expect(c).toBeLessThanOrEqual(1 + 1e-12);
+      }
+    }
+    expect(fireAdd(0, 1, 50, gain)).toBe(0);
+  });
+});
+
+describe('o escuro do 2.5D no 3D', () => {
+  const glsl = flat(LIGHT_GLSL);
+  const tint: V3 = [4 / 255, 14 / 255, 18 / 255];
+  const rnd = seeded(2112);
+  const samples = Array.from({ length: 200 }, () => {
+    const a = rnd();
+    const srgb: V3 = [rnd(), rnd(), rnd()];
+    // a camada: o tom escuro com alfa a, às vezes com um brilho colorido somado (sem passar de 1)
+    const glow: V3 = rnd() < 0.5 ? [0, 0, 0] : [rnd() * 0.3, rnd() * 0.3, rnd() * 0.3];
+    const D = [0, 1, 2].map((i) => Math.min(1, a * tint[i] + glow[i])) as number[];
+    return { srgb, D: [D[0], D[1], D[2], a] as V4, glow };
+  });
+
+  it('o shader tem a mesma conta (a abertura pelo fogo e a camada por cima)', () => {
+    expect(glsl).toContain('float k = 1.0 - uDarkOpen * (1.0 - exp(-3.2 * E));');
+    expect(glsl).toContain('return srgb * (1.0 - D.a * k) + max(D.rgb - D.a * uDarkTint * (1.0 - k), 0.0);');
+  });
+
+  it('sem a luz do fogo, é exatamente a conta do 2.5D (a camada por cima)', () => {
+    for (const { srgb, D } of samples) {
+      const got = darken(srgb, D, 0, LIGHT.uDarkOpen.value, tint);
+      const want = sourceOver(srgb, D);
+      for (let i = 0; i < 3; i++) expect(got[i]).toBeCloseTo(want[i], 12);
+    }
+  });
+
+  it('com ?escuro=igual (abertura 0), é a do 2.5D mesmo perto do fogo', () => {
+    for (const { srgb, D } of samples) {
+      const got = darken(srgb, D, 40, 0, tint);
+      const want = sourceOver(srgb, D);
+      for (let i = 0; i < 3; i++) expect(got[i]).toBeCloseTo(want[i], 12);
+    }
+  });
+
+  it('perto do fogo, o escuro abre até 77% e a cor dos brilhos fica inteira', () => {
+    expect(LIGHT.uDarkOpen.value).toBe(0.77);
+    const k = 1 - LIGHT.uDarkOpen.value;
+    for (const { srgb, D, glow } of samples) {
+      if (D.slice(0, 3).some((v) => v >= 1)) continue; // (o brilho cortado no 1 não tem como sair inteiro)
+      const got = darken(srgb, D, 1e3, LIGHT.uDarkOpen.value, tint);
+      // = a camada escura com 23% da força, mais o brilho inteiro
+      for (let i = 0; i < 3; i++) expect(got[i]).toBeCloseTo(srgb[i] * (1 - D[3] * k) + D[3] * k * tint[i] + glow[i], 9);
+    }
+  });
+
+  it('o tom escuro começa no da caverna (o mesmo do 2.5D) e muda com a noite', () => {
+    const t = LIGHT.uDarkTint.value;
+    expect([t.x, t.y, t.z].map((v: number) => Math.round(v * 255))).toEqual([4, 14, 18]);
+  });
+
+  it('as bolas das sombras dos bonecos cabem nos números do shader', () => {
+    expect(glsl).toContain(`uniform vec4 uSph[${MAX_SPHERES}];`);
+    expect(glsl).toContain(`uniform vec4 uGrp[${MAX_GROUPS}];`);
+    expect(glsl).toContain(`uniform vec2 uGrpIdx[${MAX_GROUPS}];`);
+    expect(glsl).toContain(`for (int g = 0; g < ${MAX_GROUPS}; g++)`);
+    expect(LIGHT.uSph.value.length).toBe(MAX_SPHERES);
+    expect(LIGHT.uGrp.value.length).toBe(MAX_GROUPS);
+    expect(LIGHT.uGrpIdx.value.length).toBe(MAX_GROUPS);
+  });
+});

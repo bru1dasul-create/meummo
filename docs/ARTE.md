@@ -4,16 +4,56 @@
 > num chat novo. Leia junto: `CLAUDE.md` (regras e divisão do trabalho), `docs/ROADMAP.md` (tarefas com a etiqueta
 > **[arte]**) e `docs/ARQUITETURA.md` (seção "Personagem em camadas").
 
-## AGORA (18/12) — LEIA PRIMEIRO: onde estamos e o que vem
-- **Teste 3D da Toca, etapa 1 entregue e na main (18/12), esperando a resposta da Parada 1** do dono: "o Birim 3D, mesmo
-  simplificado, é claramente mais bonito que o 2.5D?". Detalhes em "Teste 3D, etapa 1" logo abaixo. Se ele disser
-  sim, a etapa 2 é a Toca de pedra e luz (e a pedra na frente do herói fica transparente quando a câmera gira); se
-  disser não, o teste para e fica o 2.5D (empate também fica o 2.5D).
-- **Esperando o dono:** medir o 2.5D no celular dele (`http://<IP do PC>:5173/?fps`, na luta de noite com a Cuca),
-  para a Parada 2 ter com o que comparar. No 3D, `?3d&fps` mostra no selo quanto cada parte custa.
+## AGORA (23/12) — LEIA PRIMEIRO: onde estamos e o que vem
+- **Teste 3D da Toca, etapa 2 entregue (23/12; o dono: "Seguir para etapa 2"), esperando a Parada 2** do dono: "a Toca
+  3D, com a luz, é claramente mais bonita E roda a pelo menos 30 quadros por segundo, e não menos que o 2.5D, no celular
+  dele?". Medida dele, na luta de noite com a Cuca: `?2d&fps` e depois `?3d&fps` (painel do ADM: "Levar para" caverna
+  44.4, 11.4; G → noite; 60 s de luta em cada). **Não** → o teste acaba e fica o 2.5D (empate também fica o 2.5D).
+  **Sim** → ele escolhe a etapa 3: a Cuca em 3D ou a Cuca "em cartaz" (hoje ela já é um quadro pintado pelo 2.5D).
+  Detalhes em "Teste 3D, etapa 2" logo abaixo.
+- **A Parada 1** (o Birim 3D é mais bonito?) ficou sem resposta formal: o dono mandou seguir para a etapa 2.
 - **Desde 17/12 é da [arte] (escolha do dono, "a arte faz tudo"):** a pasta `prototipos/pindorama-3d/`,
   `src/client/novo/arte3d.ts`, `teste3d.ts` e a ligação do `#3d` no `engine.ts` (só no `enter()` e no `createView`).
 - **O resto como em 26/11** (seção "Antes (26/11)" abaixo): a Cuca inteira na main; ideias esperando o "pode".
+
+## Teste 3D, etapa 2: a Toca de pedra e luz (22 e 23/12; o dono: "Seguir para etapa 2")
+- **O que é:** a Toca inteira em 3D, lida do mesmo mapa (`caverna.tmj`, sem mudar nada): o chão (o pintor do chão do
+  2.5D pintando visto de cima, fino na Toca e grosso em volta), as 44 pedras (a mesma forma e os mesmos tons do 2.5D,
+  `rocha3d.js`, conferido pelo `teste3d-pedra`), as estantes, os barris, o caixote, o caldeirão e os cogumelos (pintados
+  pelo próprio 2.5D, em quadros de pé). O resto da caverna fica no 2.5D: o 3D só desenha com o herói dentro da área
+  "Toca da Cuca" (o painel do ADM leva direto para lá).
+- **A luz:** o fogo do caldeirão ilumina de verdade (tremendo como as chamas do 2.5D) o chão, as pedras, os objetos e os
+  bonecos, com sombra: as coisas paradas num cubo de distâncias feito uma vez; o Birim, os outros jogadores e os bichos
+  por bolas (as mesmas da sombra deles no 2.5D, `bolas3d.js`). O escuro, a névoa e a noite são a MESMA camada do 2.5D,
+  aplicada ponto a ponto; perto do fogo ela abre até 77% (sem fogo é a conta do 2.5D exata) e as cores dos brilhos (a
+  poção verde, os cogumelos, a luz da Cuca) ficam inteiras. Com `?escuro=igual`, a regra literal do 2.5D (o fogo não abre).
+- **Girando a câmera:** as pedras altas do lado da câmera abaixam até 60% (na câmera de sempre, nenhuma muda: teste);
+  as estantes e o caixote saem com as faces certas (a caixa do 2.5D só sabia as faces da câmera de sempre). A "janela"
+  do 2.5D vale nas pedras e nas estantes: quem passa atrás vê um círculo transparente. Embaixo de cada boneco, a sombra
+  do sol, como no 2.5D.
+- **Qualidade:** `?q3d=alta`, `media` ou `baixa` fixa; sem isso começa na alta (a nitidez do 2.5D, 2×) e só desce
+  sozinha (espera 5 s; a cada 3 s, se a mediana entre quadros passar de 28 ms, desce um nível; nunca sobe). O selo mostra
+  o nível e a densidade (ex.: "3D · alta · 2,0×"). Na baixa, os bichos não fazem sombra pelo fogo.
+- **Entrar no mapa sem travar:** o chão é pintado aos poucos (blocos de 512 px, uns 6 ms por quadro) e os desenhos
+  compilam antes; até lá aparece o 2.5D ("Teste 3D: preparando…").
+- **Números medidos aqui (computador sem placa de vídeo: valem como proporção, não como velocidade):** 1 jogador na Toca
+  de noite: ~20 chamadas de desenho (32 → 29 → ~20 nas otimizações: os objetos parados numa tela só, as passadas da
+  janela só quando alguma pedra abre, as 11 peças da cabeça do Birim num desenho só); 2 jogadores: 22 a 24; 117 a 171
+  mil triângulos (cada Birim ~55 mil); 17 programas; texturas ~35 MB no celular (meta 32: o chão fino é ~25 MB) e ~57 MB
+  no PC; compilar 0,5 a 1,3 s e pintar o chão ~0,5 s (sem travar). `PD.view.stats3d()` mostra tudo isso no jogo.
+- **Desvios da especificação (contar ao dono):** os objetos são quadros pintados pelo 2.5D (bem de lado, girando, ficam
+  finos: a estante a 45° parece uma tábua); a Cuca e os bichos também (já é a "Cuca em cartaz"); a força do fogo foi
+  calibrada nas fotos; o fundo fora do mapa é a rocha escura da caverna.
+- **Testes novos:** `teste3d-luz` (a queda da luz igual no JavaScript e nos shaders, o escuro do 2.5D exato sem fogo e
+  os brilhos inteiros com fogo), `teste3d-qualidade` (a descida automática), `teste3d-toca` (a área do mapa, o abaixar
+  das pedras), `teste3d-bolas` (as bolas das sombras), `teste3d-quadro` (a arrumação da tela dos objetos) e o
+  `teste3d-encaixe` aumentado (avisa se sumir do 2.5D o que a Toca usa: o pintor do chão, a sombra do sol, a caixa dos
+  objetos, o caldeirão, a estante, as bolas dos bichos, a sombra dos bonecos).
+- **Conferido no navegador (23/12):** sem `#3d` nada do 3D carrega (nem o three); com `#3d`, andar pelas setas (as 4
+  direções saem certas na tela com a câmera de sempre, girada 90°, 180° e 225°), clicar para andar (chega a 2 cm do
+  ponto), mirar o estilingue (0° de erro) e esquivar, tudo com a câmera girada.
+- **Conferir no jogo:** servidor de teste na porta 3100, entrando com `/?3d&q3d=alta` (aqui o automático desce para a
+  baixa); `PD.view3d.turn(1)` gira 45°, `setMode(false)` mostra o 2.5D, `stats3d()` os números.
 
 ## Teste 3D, etapa 1 (17 e 18/12; o dono: "pode seguir, a arte faz tudo" e "Incluir câmera girando")
 - **Ligar:** `?3d` (ou `#3d`, em maiúscula ou minúscula, junto de outras: `?3d&fps`) no endereço; fica guardado no
