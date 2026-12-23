@@ -37,9 +37,10 @@ export function paintFloorTopDown(PD, map, props, R, s, dpr = 2) {
 /**
  * O chão de R pintado aos poucos (para não travar o jogo ao entrar no mapa): os pedaços (como em `floorTiles`) com a
  * tela em branco e uma lista de tarefas, cada uma pintando um bloco de `block` px de um pedaço. A tarefa que termina um
- * pedaço marca a textura para subir e a devolve (quem chama pode subir na hora: renderer.initTexture).
+ * pedaço marca a textura para subir e a devolve (quem chama sobe depois: renderer.initTexture). O bloco de 256 px custa
+ * uns 1 a 2 ms aqui (o de 512 levava de 5 a 15 ms: medido no 23/12).
  */
-export function floorTilesLazy(PD, map, props, R, s, maxPx, material, dpr = 2, block = 512) {
+export function floorTilesLazy(PD, map, props, R, s, maxPx, material, dpr = 2, block = 256) {
   const group = new THREE.Group();
   const jobs = [];
   const step = Math.floor(maxPx / s);

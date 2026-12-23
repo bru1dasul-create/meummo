@@ -299,9 +299,12 @@ function atlasMaterial(pass) {
   });
 }
 
-/** Quantos objetos cabem na malha e o tamanho da tela (a largura fixa; a altura cresce de 256 em 256 até o máximo). */
+/**
+ * Quantos objetos cabem na malha e as larguras que a tela pode ter: a menor onde tudo cabe com a menor área (a altura de
+ * 64 em 64). A tela do tamanho do que está nela: com 2048 de largura fixa, eram 4 MB subindo a cada repintura.
+ */
 const ATLAS_MAX = 48;
-const ATLAS_W = 2048;
+const ATLAS_WIDTHS = [256, 512, 1024, 2048];
 const ATLAS_PAD = 2;
 const ATLAS_ATTRS = ['position', 'uv', 'aNormal', 'aRight', 'aFadeShadow'];
 
@@ -329,12 +332,40 @@ export function packShelves(sizes, W, maxH, pad = ATLAS_PAD) {
   return { at, height: y + shelf };
 }
 
+/**
+ * O tamanho da tela para as caixas `sizes`: a largura (de ATLAS_WIDTHS) e a altura (de 64 em 64, até `maxH`) com a menor
+ * área onde todas cabem; se nenhuma serve, a maior. Devolve { W, H, at } (at: o lugar de cada uma, como packShelves).
+ */
+export function atlasSize(sizes, maxH, pad = ATLAS_PAD) {
+  let best = null;
+  for (const W of ATLAS_WIDTHS) {
+    const r = packShelves(sizes, W, maxH, pad);
+    const H = Math.max(64, Math.ceil(r.height / 64) * 64);
+    const all = r.at.every(Boolean);
+    if (all && (!best || !best.all || W * H < best.W * best.H)) best = { W, H, at: r.at, all };
+    else if (!best) best = { W, H, at: r.at, all };
+  }
+  if (!best.all) {
+    const W = ATLAS_WIDTHS[ATLAS_WIDTHS.length - 1];
+    const r = packShelves(sizes, W, maxH, pad);
+    best = { W, H: Math.max(64, Math.ceil(r.height / 64) * 64), at: r.at, all: false };
+  }
+  return { W: best.W, H: best.H, at: best.at };
+}
+
 export class StaticBoards {
-  constructor(scene, maxTexture = 4096) {
+  /**
+   * `opts.order`: a ordem de desenho das duas passadas (o miolo e a beirada); `opts.always`: repinta todo quadro (as
+   * camadas que mexem, como o fogo e as bolhas do caldeirão: todas numa tela só, duas chamadas para todas).
+   */
+  constructor(scene, maxTexture = 4096, opts = {}) {
     this.maxH = Math.min(4096, maxTexture);
+    this.always = !!opts.always;
+    this._frame = 0;
+    const order = opts.order || [10, 29];
     this.canvas = document.createElement('canvas');
-    this.canvas.width = ATLAS_W;
-    this.canvas.height = 256;
+    this.canvas.width = 256;
+    this.canvas.height = 64;
     this.ctx = this.canvas.getContext('2d');
     this.tex = null;
     const n = ATLAS_MAX * 4;
@@ -358,7 +389,7 @@ export class StaticBoards {
     this.meshes = this.mats.map((m, pass) => {
       const mesh = new THREE.Mesh(g, m);
       mesh.frustumCulled = false;
-      mesh.renderOrder = pass === 0 ? 10 : 29;
+      mesh.renderOrder = order[pass];
       scene.add(mesh);
       return mesh;
     });
@@ -381,10 +412,15 @@ export class StaticBoards {
   get materials() {
     return this.mats;
   }
-  /** Começa o quadro do jogo (depois do `begin` dos quadros comuns, que acha a câmera: `boards`). */
-  begin(boards, stamp) {
+  /**
+   * Começa o quadro do jogo (depois do `begin` dos quadros comuns, que acha a câmera: `boards`). Com `hold` (a câmera
+   * girando ou no zoom, perto da última repintura), a pintura de antes fica, presa no pé de cada um: sem repintar e subir
+   * a tela a cada quadro do giro.
+   */
+  begin(boards, stamp, hold = false) {
     this.boards = boards;
-    this.stamp = stamp;
+    this.stamp = this.always ? `${stamp}#${++this._frame}` : stamp;
+    this.hold = hold && !this.always;
     this.items = [];
     this.painted = 0;
   }
@@ -395,15 +431,35 @@ export class StaticBoards {
   /** Pinta a tela se algo mudou, monta a malha e manda o que não coube para os quadros comuns. */
   end() {
     const B = this.boards, dpr = B.dpr, cam = B.cam;
-    const items = this.items.slice(0, ATLAS_MAX);
+    let items = this.items.slice(0, ATLAS_MAX);
     const extra = this.items.slice(ATLAS_MAX);
+    const keys = items.map((it) => it.key).join(';');
+    if (this.hold && keys === this.keys && this.dpr === dpr) {
+      // a pintura de antes, cada caixa andando com o pé dela na tela (a imagem não sai do lugar em volta do pé)
+      items = items.map((it, i) => {
+        const sl = this.slots[i];
+        if (!sl) return it;
+        const f = cam.p(it.anchor);
+        const dx = f.x - sl.fs.x, dy = f.y - sl.fs.y;
+        return { ...it, box: { x0: sl.box.x0 + dx, y0: sl.box.y0 + dy, x1: sl.box.x1 + dx, y1: sl.box.y1 + dy } };
+      });
+    } else {
+      this._paint(items, keys, dpr, cam);
+    }
+    return this._mesh(items, extra, B, cam);
+  }
+
+  /** Repinta a tela se algo mudou (a câmera, a lista, o tamanho de algum). */
+  _paint(items, keys, dpr, cam) {
     const sizes = items.map((it) => ({ w: Math.max(1, Math.ceil((it.box.x1 - it.box.x0) * dpr)), h: Math.max(1, Math.ceil((it.box.y1 - it.box.y0) * dpr)) }));
     const sig = `${this.stamp}|${dpr}|` + items.map((it, i) => `${it.key}:${it.box.x0.toFixed(1)},${it.box.y0.toFixed(1)},${sizes[i].w}x${sizes[i].h}`).join(';');
     if (sig !== this.sig) {
       this.sig = sig;
-      const { at, height } = packShelves(sizes, ATLAS_W, this.maxH);
-      const H = Math.max(256, Math.ceil(height / 256) * 256);
-      if (H !== this.canvas.height) {
+      this.keys = keys;
+      this.dpr = dpr;
+      const { W, H, at } = atlasSize(sizes, this.maxH);
+      if (W !== this.canvas.width || H !== this.canvas.height) {
+        this.canvas.width = W;
         this.canvas.height = H;
         this._fitTexture();
       }
@@ -426,13 +482,15 @@ export class StaticBoards {
           ctx.restore();
         }
         this.painted++;
-        const W = this.canvas.width;
-        // (a tela sobe virada: a linha de cima dela é o v = 1)
-        return { u0: p.x / W, u1: (p.x + w) / W, v0: 1 - (p.y + h) / H, v1: 1 - p.y / H };
+        // (a tela sobe virada: a linha de cima dela é o v = 1; a caixa e o pé na tela, para a pintura ficar enquanto gira)
+        return { u0: p.x / W, u1: (p.x + w) / W, v0: 1 - (p.y + h) / H, v1: 1 - p.y / H, box: { ...it.box }, fs: cam.p(it.anchor) };
       });
       this.tex.needsUpdate = true;
     }
-    // a malha: os cantos de cada um (a câmera pode ter girado sem repintar: o plano sai sempre de novo)
+  }
+
+  /** A malha: os cantos de cada um (a câmera pode ter girado sem repintar: o plano sai sempre de novo). */
+  _mesh(items, extra, B, cam) {
     const g = this.geometry;
     const pos = g.attributes.position.array, uv = g.attributes.uv.array;
     const nor = g.attributes.aNormal.array, rig = g.attributes.aRight.array, fs = g.attributes.aFadeShadow.array;

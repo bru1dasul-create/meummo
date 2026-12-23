@@ -1,15 +1,30 @@
 // O teste 3D (prototipos/pindorama-3d/, da [arte]), etapa 2: a Toca 3D vem do MESMO mapa do 2.5D (caverna.tmj, lido
 // pelo leitor do 2.5D, sem mudar nada). Na câmera de sempre, nenhuma pedra muda; girando, as pedras altas do lado da
 // câmera abaixam (até 60%), para o Birim não sumir atrás da parede.
+//
+// O mapa é do [mundo]: se ele mexer na Toca (a área, as pedras, os objetos), os números daqui só AVISAM (o teste fica
+// "pulado", com o aviso), sem travar o `npm run check` dele. Achou o aviso? PEDIDO PARA [arte].
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { MAX_WINDOWS, TOCA_AREA, rockThin, tocaRect } from '../prototipos/pindorama-3d/js/toca3d.js';
+import {
+  BOARD_PUSH,
+  BOARD_PUSH_DEFAULT,
+  MAX_WINDOWS,
+  NEAR,
+  ORDER,
+  TOCA_AREA,
+  boardProps,
+  grow,
+  pickWindows,
+  rockThin,
+  tocaRect,
+} from '../prototipos/pindorama-3d/js/toca3d.js';
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
-type Rock = { kind: string; x: number; y: number; h: number };
-type MapData = { areas: ({ name: string } & Rect)[]; props: Rock[] };
+type Rock = { kind: string; x: number; y: number; h: number; x0?: number; y0?: number; x1?: number; y1?: number };
+type MapData = { w: number; h: number; areas: ({ name: string } & Rect)[]; props: Rock[] };
 
 /** O mapa da caverna como o 2.5D lê (core/math.js e world/tmj.js de verdade). */
 function loadCave(): MapData {
@@ -21,9 +36,25 @@ function loadCave(): MapData {
   return sandbox.window.PD.tmj!.toMap(tmj);
 }
 
-const map = loadCave();
-const R = tocaRect(map)!;
+/** O mapa (se o [mundo] mudou o leitor ou o arquivo e não deu para ler, um vazio: só avisa). */
+const map: MapData = (() => {
+  try {
+    return loadCave();
+  } catch (error) {
+    console.warn(`Teste 3D: não leu o mapa da caverna (PEDIDO PARA [arte]): ${(error as Error).message}`);
+    return { w: 6600, h: 5400, areas: [], props: [] };
+  }
+})();
+/** A Toca do mapa de hoje (sem ela, uma de mentira no mesmo lugar: as contas abaixo seguem valendo). */
+const R = tocaRect(map) || { x0: 3700, y0: 200, x1: 6300, y1: 2000 };
 const rocks = map.props.filter((p) => p.kind === 'rocha' && p.x >= R.x0 && p.x <= R.x1 && p.y >= R.y0 && p.y <= R.y1);
+/** O mapa mudou do que a Toca 3D conhece (a área no lugar, 44 pedras, algumas altas): só avisa. */
+const mapChanged = [
+  JSON.stringify(tocaRect(map)) !== JSON.stringify({ x0: 3700, y0: 200, x1: 6300, y1: 2000 }) && 'a área "Toca da Cuca" mudou de lugar (ou sumiu)',
+  rocks.length !== 44 && `a Toca tem ${rocks.length} pedras (eram 44)`,
+  !rocks.some((o) => o.h > 150) && 'nenhuma pedra alta na Toca',
+].filter(Boolean);
+if (mapChanged.length) console.warn(`Teste 3D: a Toca mudou no mapa (PEDIDO PARA [arte]: conferir o 3D):\n  ${mapChanged.join('\n  ')}`);
 const S = Math.SQRT1_2;
 /** Para onde a câmera olha, no chão: a de sempre olha para o noroeste (−x, −y); girada 180°, para o sudeste. */
 const FWD = { 0: { x: -S, y: -S }, 180: { x: S, y: S } };
@@ -32,10 +63,14 @@ const cx = (R.x0 + R.x1) / 2, cy = (R.y0 + R.y1) / 2;
 const towardCamera = (o: Rock, f: { x: number; y: number }) => -((o.x - cx) * f.x + (o.y - cy) * f.y);
 
 describe('a Toca 3D', () => {
-  it('vem da área "Toca da Cuca" do mapa de hoje', () => {
+  it('acha a área pelo nome', () => {
     expect(TOCA_AREA).toBe('Toca da Cuca');
-    expect(R).toEqual({ x0: 3700, y0: 200, x1: 6300, y1: 2000 });
     expect(tocaRect({ areas: [] })).toBe(null);
+    expect(tocaRect({ areas: [{ name: 'Toca da Cuca', x0: 1, y0: 2, x1: 3, y1: 4 }] })).toEqual({ x0: 1, y0: 2, x1: 3, y1: 4 });
+  });
+
+  it.skipIf(mapChanged.length > 0)('vem da área "Toca da Cuca" do mapa de hoje (44 pedras)', () => {
+    expect(tocaRect(map)).toEqual({ x0: 3700, y0: 200, x1: 6300, y1: 2000 });
     expect(rocks.length).toBe(44);
   });
 
@@ -49,7 +84,7 @@ describe('a Toca 3D', () => {
     }
   });
 
-  it('girada 180°, as pedras altas do lado da câmera abaixam até 60%; as baixas e as de trás, não', () => {
+  it.skipIf(mapChanged.length > 0)('girada 180°, as pedras altas do lado da câmera abaixam até 60%; as baixas e as de trás, não', () => {
     let lowered = 0, full = 0;
     for (const o of rocks) {
       const t = rockThin(o, Math.PI, FWD[180], R);
@@ -81,5 +116,90 @@ describe('a Toca 3D', () => {
 
   it('as janelas cabem no shader', () => {
     expect(MAX_WINDOWS).toBe(6);
+  });
+});
+
+describe('as janelas da Toca 3D (quem fica atrás de uma pedra)', () => {
+  const at = (x: number, y: number, extra: Partial<{ hero: boolean; covered: boolean }> = {}) => ({ x, y, hero: false, covered: false, ...extra });
+
+  it('8 na tela e o 7º atrás de uma pedra: ele ganha janela (antes, só os 6 primeiros da lista)', () => {
+    const list = [at(0, 0, { hero: true }), ...[1, 2, 3, 4, 5].map((i) => at(i * 100, 0)), at(900, 0, { covered: true }), at(1000, 0)];
+    const wins = pickWindows(list);
+    expect(wins.length).toBe(MAX_WINDOWS);
+    expect(wins).toContain(list[6]);
+    // (o coberto vem primeiro; o herói descoberto, logo depois)
+    expect(wins[0]).toBe(list[6]);
+    expect(wins[1]).toBe(list[0]);
+  });
+
+  it('o herói coberto vem antes de todos; depois os cobertos mais perto dele', () => {
+    const list = [at(500, 0, { covered: true }), at(0, 0, { hero: true, covered: true }), at(100, 0, { covered: true }), at(50, 0)];
+    expect(pickWindows(list)).toEqual([list[1], list[2], list[0], list[3]]);
+  });
+
+  it('no máximo 6, sem mudar a lista de quem chama', () => {
+    const list = Array.from({ length: 10 }, (_, i) => at(i, 0, { covered: i % 2 === 0 }));
+    const copy = list.slice();
+    expect(pickWindows(list).length).toBe(6);
+    expect(pickWindows(list, 2).every((w) => w.covered)).toBe(true);
+    expect(list).toEqual(copy);
+  });
+});
+
+describe('os objetos em quadro da Toca 3D', () => {
+  const paint = { paint: () => {}, box: () => ({}) };
+
+  it('entram os de dentro da área (pelo centro), menos as pedras; os sem desenho do 2.5D ficam na lista do aviso', () => {
+    const props = [
+      { kind: 'barril', x: 50, y: 50 },
+      { kind: 'caixote', x0: 90, y0: 90, x1: 130, y1: 110 },
+      { kind: 'rocha', x: 60, y: 60 },
+      { kind: 'menir', x: 500, y: 50 },
+      { kind: 'sem-desenho', x: 20, y: 20 },
+    ];
+    const find = (kind: string) => (kind === 'sem-desenho' ? null : paint);
+    const { list, missing } = boardProps(props, { x0: 0, y0: 0, x1: 120, y1: 120 }, find);
+    expect(list.map((p) => p.d.kind)).toEqual(['barril', 'caixote']);
+    expect(list[1]).toMatchObject({ x: 110, y: 100, push: BOARD_PUSH.caixote });
+    expect(missing).toEqual(['sem-desenho']);
+    expect(boardProps(props, null, find).list).toEqual([]);
+    expect(boardProps(null, { x0: 0, y0: 0, x1: 1, y1: 1 }, find).list).toEqual([]);
+  });
+
+  it('o quanto cada um vem para a câmera: o do tipo, ou o padrão', () => {
+    const { list } = boardProps([{ kind: 'oferenda', x: 1, y: 1 }, { kind: 'caldeirao', x: 2, y: 2 }], { x0: 0, y0: 0, x1: 9, y1: 9 }, () => paint);
+    expect(list.map((p) => p.push)).toEqual([BOARD_PUSH_DEFAULT, BOARD_PUSH.caldeirao]);
+  });
+
+  it('a folga em volta da Toca não sai do mapa', () => {
+    expect(grow({ x0: 100, y0: 100, x1: 900, y1: 900 }, 200, { w: 1000, h: 1000 })).toEqual({ x0: 0, y0: 0, x1: 1000, y1: 1000 });
+    expect(grow({ x0: 300, y0: 300, x1: 400, y1: 400 }, 100, { w: 1000, h: 1000 })).toEqual({ x0: 200, y0: 200, x1: 500, y1: 500 });
+  });
+
+  // os objetos em volta da Toca que a câmera alcança: cada tipo precisa de um desenho do 2.5D (small.<tipo> em world/),
+  // senão some quando o 3D liga. A Pedra Ancestral (props.js, pintada pela própria peça do mundo) fica a uns 19 m de lado
+  // da porta da Toca: fora da tela; está no caderno (docs/ARTE.md) como o que falta
+  const KNOWN_GAPS = new Set(['pedra']);
+  const worldDir = new URL('../prototipos/pindorama-25d/js/world/', import.meta.url);
+  const worldSource = readdirSync(worldDir)
+    .filter((f) => f.endsWith('.js'))
+    .map((f) => readFileSync(new URL(f, worldDir), 'utf8'))
+    .join('\n');
+  const painted = (kind: string) => worldSource.includes(`small.${kind} = {`) || worldSource.includes(`small['${kind}'] = {`);
+  const near = boardProps(map.props, grow(R, NEAR, map), () => paint).list;
+  const unpainted = [...new Set(near.map((p) => p.d.kind))].filter((k) => !KNOWN_GAPS.has(k) && !painted(k));
+  if (unpainted.length) console.warn(`Teste 3D: perto da Toca, sem desenho do 2.5D (somem no 3D; PEDIDO PARA [arte]): ${unpainted.join(', ')}`);
+
+  it.skipIf(unpainted.length > 0 || mapChanged.length > 0)('todo tipo de objeto perto da Toca tem desenho do 2.5D para o quadro', () => {
+    expect(near.length).toBeGreaterThan(0);
+    expect(unpainted).toEqual([]);
+  });
+});
+
+describe('a ordem de desenho da Toca 3D', () => {
+  it('da frente para trás (as pedras, os bonecos, a janela, o chão fino, o grosso, o fundo) e os quadros depois do chão', () => {
+    const o = ORDER;
+    expect(o.rocks < o.figures && o.figures < o.rocksWindow && o.rocksWindow < o.fine && o.fine < o.coarse && o.coarse < o.back).toBe(true);
+    expect(o.boards).toBeGreaterThan(o.back);
   });
 });

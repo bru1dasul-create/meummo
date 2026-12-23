@@ -34,21 +34,50 @@
 - **Qualidade:** `?q3d=alta`, `media` ou `baixa` fixa; sem isso começa na alta (a nitidez do 2.5D, 2×) e só desce
   sozinha (espera 5 s; a cada 3 s, se a mediana entre quadros passar de 28 ms, desce um nível; nunca sobe). O selo mostra
   o nível e a densidade (ex.: "3D · alta · 2,0×"). Na baixa, os bichos não fazem sombra pelo fogo.
-- **Entrar no mapa sem travar:** o chão é pintado aos poucos (blocos de 512 px, uns 6 ms por quadro) e os desenhos
-  compilam antes; até lá aparece o 2.5D ("Teste 3D: preparando…").
-- **Números medidos aqui (computador sem placa de vídeo: valem como proporção, não como velocidade):** 1 jogador na Toca
-  de noite: ~20 chamadas de desenho (32 → 29 → ~20 nas otimizações: os objetos parados numa tela só, as passadas da
-  janela só quando alguma pedra abre, as 11 peças da cabeça do Birim num desenho só); 2 jogadores: 22 a 24; 117 a 171
-  mil triângulos (cada Birim ~55 mil); 17 programas; texturas ~35 MB no celular (meta 32: o chão fino é ~25 MB) e ~57 MB
-  no PC; compilar 0,5 a 1,3 s e pintar o chão ~0,5 s (sem travar). `PD.view.stats3d()` mostra tudo isso no jogo.
+- **Entrar na Toca sem travar:** os desenhos compilam ao chegar na caverna (sem travar); o resto só começa com o herói
+  a 15 m da Toca (quem nunca chega perto não paga nada; quem fica no Salão das Inscrições paga, em pedaços pequenos): o
+  chão pintado em blocos de 256 px, cada pedaço do chão subindo para a placa num quadro só dele, o Birim montado aos
+  poucos (uns 6 ms por quadro), o escuro e o chão dos avisos, e um "aquecimento" (cada material desenhado uma vez num
+  ponto escondido da tela, um por quadro: a placa de vídeo prepara cada desenho no primeiro uso). Até acabar aparece o
+  2.5D ("Teste 3D: preparando…"). Medido aqui: ~0,5 s de trabalho em ~170 passos; o quadro em que o 3D liga caiu de
+  ~1 s para ~0,28 s (um quadro 3D normal aqui leva ~0,18 s).
+- **Números medidos aqui (computador sem placa de vídeo: valem como proporção, não como velocidade), depois das
+  revisões:** celular (Pixel 7 imitado), 2 jogadores na Toca de noite: **22 chamadas** de desenho (meta 30), **62 mil
+  triângulos** (meta 150 mil), **13 programas** (meta 16), **29,1 MB** de texturas (meta 32); os dois subindo de nível
+  juntos: as mesmas 22 chamadas. PC, 1 jogador: 19 a 29 chamadas (conforme o ângulo), ~37 mil triângulos, 13 programas,
+  ~51 MB (o chão fino mais nítido; o PC não tem meta de memória). Antes das revisões: 117 a 171 mil triângulos, 17
+  programas e ~35 MB no celular. `PD.view.stats3d()` mostra tudo isso no jogo.
+- **Revisões adversariais (23/12; a 1ª achou 29 problemas, 27 confirmados; a 2ª, 4 nas correções):** corrigido o
+  boné (voltou a ser cortado na cabeça: a etapa 2 tinha perdido uma linha); o efeito de subir de nível e de beber pinta
+  só o efeito, atrás e na frente do Birim 3D, na tela única das camadas (antes pintava o Birim 2.5D por cima do 3D e
+  depois custava 4 chamadas por pessoa); se o 3D falha ou a tela se perde, ele sai da memória na hora (a tela solta
+  encolhe para 1×1: o navegador pode devolvê-la); sair da caverna com o 3D compilando não deixa erro no registro; os
+  objetos e as pedras até 20 m da Toca entram no 3D (o menir e os cogumelos da passagem sumiam); o caixote girado sem
+  as ripas nas faces de trás; a sombra pelo fogo: o herói primeiro, depois os mais perto (com 2 jogadores a Cuca perdia
+  a sombra); as janelas das pedras para quem está coberto e mais perto; o tom do escuro igual ao 2.5D de dia e de noite;
+  o Birim com 3 níveis de detalhe pelo tamanho na tela (de ~78 mil para ~25 a 30 mil triângulos por Birim, com o
+  contorno); o chão fino só onde há chão (−5 MB no celular) e as telas 2D do chão soltas depois de subir (~21 MB que
+  ficavam guardados à toa); girar a câmera reaproveita a pintura dos objetos (antes
+  repintava tudo a cada quadro); o fogo, as bolhas e os brilhos numa tela só (−10 chamadas com 2 jogadores); o chão não
+  é mais pintado duas vezes (as pedras e os bonecos desenham antes dele); o preparo em pedaços pequenos (antes, um passo
+  de 160 ms andando no Salão).
+- **Testes que não travam o [mundo]:** se o mapa da Toca ou o desenho da pedra no 2.5D mudar, os testes que dependem
+  dos números de hoje ficam "pulados" com o aviso "PEDIDO PARA [arte]" (o check do [mundo] continua passando).
 - **Desvios da especificação (contar ao dono):** os objetos são quadros pintados pelo 2.5D (bem de lado, girando, ficam
   finos: a estante a 45° parece uma tábua); a Cuca e os bichos também (já é a "Cuca em cartaz"); a força do fogo foi
   calibrada nas fotos; o fundo fora do mapa é a rocha escura da caverna.
-- **Testes novos:** `teste3d-luz` (a queda da luz igual no JavaScript e nos shaders, o escuro do 2.5D exato sem fogo e
-  os brilhos inteiros com fogo), `teste3d-qualidade` (a descida automática), `teste3d-toca` (a área do mapa, o abaixar
-  das pedras), `teste3d-bolas` (as bolas das sombras), `teste3d-quadro` (a arrumação da tela dos objetos) e o
+- **Falta (conhecido):** a Pedra Ancestral (a ~19 m da porta da Toca, fora da tela com o herói lá dentro) não tem desenho
+  no 3D; girando, a ordem dos pés da estante e a borda do caixote; a névoa perto do fogo; um jogador que aparece na tela
+  com o 3D ligado é montado inteiro naquele quadro (só o preparo monta aos poucos); os números são de um computador sem
+  placa de vídeo (a medida que vale é a do celular do dono, Parada 2).
+- **Testes novos:** `teste3d-luz` (a queda da luz igual no JavaScript e nos shaders, o escuro do 2.5D exato sem fogo, os
+  brilhos inteiros com fogo e o tom do escuro de dia, de noite e misturado), `teste3d-qualidade` (a descida automática,
+  sem descer pela espera), `teste3d-toca` (a área do mapa, o abaixar das pedras, as janelas, os objetos de perto e a
+  ordem de desenho), `teste3d-bolas` (as bolas das sombras e quem ganha sombra), `teste3d-quadro` (a arrumação e o
+  tamanho da tela dos objetos), `teste3d-figura` (o detalhe do Birim pelo zoom e a montagem aos poucos) e o
   `teste3d-encaixe` aumentado (avisa se sumir do 2.5D o que a Toca usa: o pintor do chão, a sombra do sol, a caixa dos
-  objetos, o caldeirão, a estante, as bolas dos bichos, a sombra dos bonecos).
+  objetos, o caldeirão, a estante, o barril, o caixote, o cogumelo, o menir, a oferenda, os efeitos de subir de nível e
+  de beber, as bolas dos bichos, a sombra dos bonecos).
 - **Conferido no navegador (23/12):** sem `#3d` nada do 3D carrega (nem o three); com `#3d`, andar pelas setas (as 4
   direções saem certas na tela com a câmera de sempre, girada 90°, 180° e 225°), clicar para andar (chega a 2 cm do
   ponto), mirar o estilingue (0° de erro) e esquivar, tudo com a câmera girada.

@@ -1,8 +1,9 @@
-// O teste 3D (prototipos/pindorama-3d/, da [arte]), etapa 2: as bolas das sombras dos bonecos pelo fogo (bolas3d.js),
-// as mesmas da sombra do 2.5D (character/renderer.js, drawShadow; creature.js, as bolas de cada bicho).
+// O teste 3D (prototipos/pindorama-3d/, da [arte]), etapa 2: as bolas das sombras dos bonecos pelo fogo (bolas3d.js).
+// Uma APROXIMAÇÃO da sombra do 2.5D (character/renderer.js, drawShadow, que varre segmentos; creature.js, as bolas de
+// cada bicho): menos bolas, um pouco maiores, nos mesmos pontos do esqueleto.
 
 import { describe, expect, it } from 'vitest';
-import { creatureBalls, groupSphere, rigBalls } from '../prototipos/pindorama-3d/js/bolas3d.js';
+import { creatureBalls, groupSphere, pickShadowGroups, rigBalls } from '../prototipos/pindorama-3d/js/bolas3d.js';
 import { MAX_GROUPS, MAX_SPHERES } from '../prototipos/pindorama-3d/js/luz3d.js';
 
 const P = (x: number, y: number, z: number) => ({ x, y, z });
@@ -22,7 +23,7 @@ function fakeRig() {
 }
 
 describe('as bolas das sombras dos bonecos', () => {
-  it('um boneco tem 14 bolas, com os tamanhos da sombra do 2.5D', () => {
+  it('um boneco tem 14 bolas, nos pontos e com os tamanhos aproximados da sombra do 2.5D', () => {
     const out = rigBalls(fakeRig(), 1.2, []);
     expect(out.length).toBe(14 * 4);
     const radii = out.filter((_, i) => i % 4 === 3);
@@ -31,6 +32,16 @@ describe('as bolas das sombras dos bonecos', () => {
     expect(out.slice(0, 3)).toEqual([0, 0, 160]);
     expect(out.slice(4, 7)).toEqual([0, 0, 126]);
     expect(out.slice(12, 15)).toEqual([0, 0, 92]);
+  });
+
+  it('os outros jogadores, mais leves: 10 bolas, sem cotovelos e mãos', () => {
+    const full = rigBalls(fakeRig(), 1, []);
+    const lite = rigBalls(fakeRig(), 1, [], true);
+    expect(lite.length).toBe(10 * 4);
+    // (a cabeça, o peito e a bacia iguais; os braços fora)
+    expect(lite.slice(0, 12)).toEqual(full.slice(0, 12));
+    const radii = lite.filter((_, i) => i % 4 === 3);
+    expect(radii).not.toContain(6);
   });
 
   it('o que falta (ou vem quebrado) no esqueleto fica de fora', () => {
@@ -70,5 +81,37 @@ describe('as bolas das sombras dos bonecos', () => {
     const hero = rigBalls(fakeRig(), 1, []).length / 4;
     expect(hero + 2 * 8).toBeLessThanOrEqual(MAX_SPHERES);
     expect(MAX_GROUPS).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('quem ganha sombra pelo fogo', () => {
+  const group = (n: number, dist: number, hero = false) => ({ balls: new Array(n * 4).fill(0), dist, hero });
+
+  it('herói + outro jogador + a Cuca perto do fogo: todos com sombra (antes a Cuca ficava sem)', () => {
+    const hero = group(rigBalls(fakeRig(), 1, []).length / 4, 300, true);
+    const other = group(rigBalls(fakeRig(), 1, [], true).length / 4, 200);
+    const cuca = group(8, 100);
+    const out = pickShadowGroups([cuca, other, hero], MAX_SPHERES, MAX_GROUPS);
+    expect(out).toEqual([hero, cuca, other]);
+  });
+
+  it('o herói sempre primeiro, mesmo longe; depois os mais perto do fogo', () => {
+    const hero = group(14, 900, true);
+    const list = [group(8, 500), hero, group(8, 100), group(8, 300)];
+    expect(pickShadowGroups(list, MAX_SPHERES, MAX_GROUPS).map((g) => g.dist)).toEqual([900, 100, 300, 500]);
+  });
+
+  it('passou da conta das bolas: o grande fica fora, o menor que vem depois ainda entra', () => {
+    const hero = group(14, 0, true);
+    const big = group(30, 100);
+    const small = group(8, 200);
+    expect(pickShadowGroups([small, big, hero], MAX_SPHERES, MAX_GROUPS)).toEqual([hero, small]);
+  });
+
+  it('no máximo 4 grupos, sem mudar a lista de quem chama', () => {
+    const list = Array.from({ length: 7 }, (_, i) => group(2, i));
+    const copy = list.slice();
+    expect(pickShadowGroups(list, MAX_SPHERES, MAX_GROUPS).length).toBe(MAX_GROUPS);
+    expect(list).toEqual(copy);
   });
 });

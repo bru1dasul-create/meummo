@@ -24,6 +24,7 @@ export const LIGHT: {
 export const MAX_SPHERES: number;
 export const MAX_GROUPS: number;
 export function fireFlicker(t: number): number;
+export function darkTint(atm: { dark?: number; night?: number } | null | undefined, out?: number[]): number[];
 export function fireFall(d: number, half?: number, R?: number): number;
 export const LIGHT_GLSL: string;
 export const SRGB_TO_LINEAR_GLSL: string;

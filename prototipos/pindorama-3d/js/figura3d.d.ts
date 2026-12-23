@@ -8,7 +8,8 @@ export type Part = { key: string; balls: Ball[]; mat: Paint };
 
 export function toThree(p: GamePoint): THREE.Vector3;
 export const FIG_LAYER: number;
-export function hullGeometry(balls: Ball[]): THREE.BufferGeometry | null;
+export function hullGeometry(balls: Ball[], detail?: number): THREE.BufferGeometry | null;
+export function detailFor(balls: Ball[], pxPerCm?: number): number;
 export function lightOf(cam: { light: GamePoint }): THREE.Vector3;
 export function toonMaterial(light: THREE.Vector3, mat: Paint, opts?: Record<string, unknown>): THREE.ShaderMaterial;
 export function setToonColors(m: THREE.ShaderMaterial, mat: Paint): void;
@@ -26,9 +27,10 @@ export class Figure3D {
   rebuilds: number;
   verts: number;
   tris: number;
-  pieces: Map<string, { g: THREE.BufferGeometry; m: THREE.Matrix4; ref: THREE.Vector3[]; radii: number[]; on: boolean; shapes: unknown[] }>;
+  pieces: Map<string, { g: THREE.BufferGeometry; m: THREE.Matrix4; ref: THREE.Vector3[]; radii: number[]; detail: number; on: boolean; shapes: unknown[] }>;
   setInkWidth(cm: number): void;
-  update(parts: Part[]): void;
+  /** Devolve se todos os cascos ficaram prontos (com `deadline`, os que faltam ficam para a próxima vez). */
+  update(parts: Part[], pxPerCm?: number, deadline?: number): boolean;
   meshOf(key: string): THREE.Mesh | null;
   dispose(): void;
 }
@@ -41,6 +43,9 @@ export class HeadExtras3D {
   whites: THREE.Mesh[];
   irises: THREE.Mesh[];
   brows: THREE.Mesh[];
+  /** As 11 peças pequenas (fora da cena: o desenho é o `inst`). */
+  pieces: THREE.Mesh[];
+  inst: THREE.InstancedMesh;
   setInkWidth(cm: number): void;
   update(head: unknown, headMesh: THREE.Mesh | null, model: unknown, look?: { blink?: number; gazeX?: number; gazeY?: number }): void;
   dispose(): void;

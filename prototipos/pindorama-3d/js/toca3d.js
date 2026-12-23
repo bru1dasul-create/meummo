@@ -54,6 +54,90 @@ function smooth(a, b, x) {
   return t * t * (3 - 2 * t);
 }
 
+// ---------------------------------------------------------------- o que entra no 3D
+/**
+ * Até onde o 3D monta as pedras e os objetos em volta da Toca (cm): o que a câmera alcança com o herói lá dentro (no
+ * celular em pé, uns 18 m na diagonal da tela). O chão grosso vai mais longe (30 m).
+ */
+export const NEAR = 2000;
+/**
+ * Quanto o quadro de cada objeto vem para a câmera (cm), para ele não entrar na pedra de trás; os outros tipos (os
+ * menires, as oferendas e as pedrinhas perto da Toca), `BOARD_PUSH_DEFAULT`. As pedras (`rocha`) são 3D, nunca quadro.
+ */
+export const BOARD_PUSH = { caldeirao: 45, 'estante-potes': 10, barril: 22, caixote: 22, 'planta-cogumelo': 12 };
+export const BOARD_PUSH_DEFAULT = 15;
+/** O retângulo `R` com `m` cm de folga, dentro do mapa. */
+export function grow(R, m, map) {
+  return { x0: Math.max(0, R.x0 - m), y0: Math.max(0, R.y0 - m), x1: Math.min(map.w, R.x1 + m), y1: Math.min(map.h, R.y1 + m) };
+}
+/** A caixa de uma forma do chão do mapa (world/tmj.js: rect, ellipse, poly, line com a largura, point com o raio). */
+function shapeBox(s) {
+  if (s.kind === 'rect') return { x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1 };
+  if (s.kind === 'ellipse') return { x0: s.cx - s.rx, y0: s.cy - s.ry, x1: s.cx + s.rx, y1: s.cy + s.ry };
+  if (s.kind === 'point') {
+    const r = s.r || 0;
+    return { x0: s.x - r, y0: s.y - r, x1: s.x + r, y1: s.y + r };
+  }
+  if (!s.pts || !s.pts.length) return null;
+  const w = s.kind === 'line' ? (s.width || 0) / 2 : 0;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of s.pts) {
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+  }
+  return { x0: x0 - w, y0: y0 - w, x1: x1 + w, y1: y1 + w };
+}
+/**
+ * O chão fino: a Toca com 1 m de folga, só até onde vai o chão dela (as formas do mapa que cruzam a Toca, menos as do
+ * mapa inteiro, com 1,5 m de folga): fora disso é a rocha escura atrás das paredes, que fica no chão grosso. Medido no
+ * 23/12: o chão fino era 25 MB dos 34 MB de texturas no celular; assim, uns 19 MB, com a mesma nitidez dentro.
+ */
+export function fineRect(map, rect) {
+  const R = { x0: rect.x0 - 100, y0: rect.y0 - 100, x1: rect.x1 + 100, y1: rect.y1 + 100 };
+  let b = null;
+  for (const s of map.shapes || []) {
+    const bb = shapeBox(s);
+    if (!bb) continue;
+    const whole = bb.x0 <= 0 && bb.y0 <= 0 && bb.x1 >= map.w && bb.y1 >= map.h;
+    if (whole || bb.x1 < rect.x0 || bb.x0 > rect.x1 || bb.y1 < rect.y0 || bb.y0 > rect.y1) continue;
+    b = b ? { x0: Math.min(b.x0, bb.x0), y0: Math.min(b.y0, bb.y0), x1: Math.max(b.x1, bb.x1), y1: Math.max(b.y1, bb.y1) } : bb;
+  }
+  if (b) {
+    R.x0 = Math.max(R.x0, b.x0 - 150);
+    R.y0 = Math.max(R.y0, b.y0 - 150);
+    R.x1 = Math.min(R.x1, b.x1 + 150);
+    R.y1 = Math.min(R.y1, b.y1 + 150);
+  }
+  return { x0: Math.max(0, R.x0), y0: Math.max(0, R.y0), x1: Math.min(map.w, R.x1), y1: Math.min(map.h, R.y1) };
+}
+/** O ponto do objeto `d` do mapa (o centro: os de ponto têm x e y; os de caixa, x0 a x1 e y0 a y1). */
+export function propCenter(d) {
+  return { x: d.x ?? (d.x0 + d.x1) / 2, y: d.y ?? (d.y0 + d.y1) / 2 };
+}
+const inside = (p, R) => p.x >= R.x0 && p.x <= R.x1 && p.y >= R.y0 && p.y <= R.y1;
+/**
+ * Os objetos do mapa que vão em quadro no 3D: os de `props` dentro de `R` que o 2.5D sabe pintar (`find(kind)` dá o
+ * desenho dele, com `paint` e `box`), menos as pedras. Devolve { list: [{ d, fl, x, y, push }], missing: [tipos sem
+ * desenho] } (os que faltam não aparecem no 3D: o teste3d-toca avisa).
+ */
+export function boardProps(props, R, find) {
+  const list = [], missing = new Set();
+  for (const d of props || []) {
+    if (d.kind === 'rocha') continue;
+    const c = propCenter(d);
+    if (!R || !inside(c, R)) continue;
+    const fl = find(d.kind);
+    if (!fl || !fl.paint || !fl.box) {
+      missing.add(d.kind);
+      continue;
+    }
+    list.push({ d, fl, x: c.x, y: c.y, push: BOARD_PUSH[d.kind] ?? BOARD_PUSH_DEFAULT });
+  }
+  return { list, missing: [...missing] };
+}
+
 // ---------------------------------------------------------------- a janela (o personagem atrás das pedras)
 // Como no 2.5D (world.js): em volta de quem está coberto, um círculo (r = 0,62 × o maior lado do corpo) onde o que está
 // NA FRENTE dele fica transparente: a borda (de 80% a 100% do raio) a 1 − 0,45·fade e o miolo a 1 − 0,78·fade. Até 6
@@ -91,6 +175,17 @@ export const WINDOW_GLSL = /* glsl */ `
     return a;
   }
 `;
+/**
+ * Quem ganha as `max` janelas: primeiro quem alguma coisa cobre (o herói antes), depois o herói, depois os mais perto
+ * dele. `list`: [{ x, y (cm do jogo), hero, covered }]. No 2.5D cada objeto dá as suas 6 janelas (world.js); aqui as 6
+ * valem para tudo, então vão para quem precisa.
+ */
+export function pickWindows(list, max = MAX_WINDOWS) {
+  const hero = list.find((w) => w.hero);
+  const d2 = (w) => (hero ? (w.x - hero.x) ** 2 + (w.y - hero.y) ** 2 : 0);
+  const rank = (w) => (w.covered ? 0 : 2) + (w.hero ? 0 : 1);
+  return list.slice().sort((p, q) => rank(p) - rank(q) || d2(p) - d2(q)).slice(0, max);
+}
 // por objeto: r = o fade da janela, g = o quanto a pedra abaixa (girando, as altas da frente: view3d.js)
 const FADE_V_GLSL = /* glsl */ `
   uniform sampler2D uFades;
@@ -283,6 +378,16 @@ function floorMaterial(tex, sun) {
   });
 }
 
+// ---------------------------------------------------------------- a ordem de desenho (os opacos)
+/**
+ * Da frente para trás, para a placa de vídeo jogar fora antes de pintar o que fica escondido: as pedras, os bonecos, a
+ * passada inteira das pedras da janela, o chão fino, o grosso (embaixo do fino) e por último o fundo. Os quadros ficam
+ * em 10: o miolo deles mistura com o que já está atrás (o chão precisa estar pintado). Medido no 23/12: o chão era
+ * pintado duas vezes (o fundo, depois o grosso, depois o fino), e o quadro caiu de 250 para 159 ms no desenho por
+ * software, com a mesma imagem.
+ */
+export const ORDER = { rocks: -3, figures: -2, rocksWindow: -1, fine: 0, coarse: 1, back: 2, boards: 10 };
+
 // ---------------------------------------------------------------- o fundo (fora do mapa)
 // a rocha escura da caverna (#171514, ground.js) num chão enorme por baixo de tudo, com o escuro do 2.5D por cima: o
 // fundo do three não passaria pelo escuro (e sairia cinza claro à noite)
@@ -298,7 +403,7 @@ function backdrop() {
   );
   m.rotation.x = -Math.PI / 2;
   m.position.y = -4;
-  m.renderOrder = -1;
+  m.renderOrder = ORDER.back;
   m.frustumCulled = false;
   return m;
 }
@@ -364,8 +469,9 @@ export function bakeFireShadow(renderer, casters, firePos, size) {
 
 // ---------------------------------------------------------------- montar
 /**
- * Monta o palco da caverna: { group, rocks, rockMeshes, casters, rect, floorRect, dispose }. `s` = px por cm do chão
- * fino (PC 1, celular 0,6). As pedras: todas as do mapa (são poucas: 159 × 40 triângulos), uma malha só.
+ * Monta o palco da caverna: { group, rocks, rockMeshes, casters, rect, floorRect, dispose }. `opts.fine` = px por cm do
+ * chão fino (PC 1,2, celular 0,92) e `opts.fineMax` o lado máximo de cada pedaço dele (px). As pedras: as da Toca e as
+ * até NEAR em volta (115 das 159 do mapa, 40 triângulos cada), numa malha só.
  */
 export function buildToca(PD, view, opts = {}) {
   const map = view.map;
@@ -373,10 +479,10 @@ export function buildToca(PD, view, opts = {}) {
   const rect = tocaRect(map);
   const group = new THREE.Group();
   const t0 = performance.now();
-  // o chão: fino na Toca (com 1 m de folga) e grosso no mapa inteiro, um pouco abaixo (onde o fino cobre, ele ganha)
+  // o chão: fino na Toca (com 1 m de folga) e grosso em volta, um pouco abaixo (onde o fino cobre, ele ganha)
   const props = (view.world && view.world.props) || [];
   const clampR = (r) => ({ x0: Math.max(0, r.x0), y0: Math.max(0, r.y0), x1: Math.min(map.w, r.x1), y1: Math.min(map.h, r.y1) });
-  const floorRect = rect ? clampR({ x0: rect.x0 - 100, y0: rect.y0 - 100, x1: rect.x1 + 100, y1: rect.y1 + 100 }) : null;
+  const floorRect = rect ? fineRect(map, rect) : null;
   const floorMats = [];
   const mk = (sun) => (tex) => {
     const m = floorMaterial(tex, sun);
@@ -389,6 +495,7 @@ export function buildToca(PD, view, opts = {}) {
   const near = rect ? clampR({ x0: rect.x0 - 3000, y0: rect.y0 - 3000, x1: rect.x1 + 3000, y1: rect.y1 + 3000 }) : { x0: 0, y0: 0, x1: map.w, y1: map.h };
   const coarse = floorTilesLazy(PD, map, props, near, opts.coarse || 0.12, 2048, mk(null), 1);
   coarse.group.position.y = -1.5;
+  for (const m of coarse.group.children) m.renderOrder = ORDER.coarse;
   group.add(coarse.group);
   jobs.push(...coarse.jobs);
   const back = backdrop();
@@ -402,13 +509,15 @@ export function buildToca(PD, view, opts = {}) {
     sunTex.flipY = false;
     sunTex.generateMipmaps = false;
     sunTex.minFilter = THREE.LinearFilter;
-    const fine = floorTilesLazy(PD, map, [], floorRect, opts.fine || 1, 2048, mk({ tex: sunTex, R: floorRect }), 2);
+    const fine = floorTilesLazy(PD, map, [], floorRect, opts.fine || 1, opts.fineMax || 2048, mk({ tex: sunTex, R: floorRect }), 2);
+    for (const m of fine.group.children) m.renderOrder = ORDER.fine;
     group.add(fine.group);
     jobs.push(...fine.jobs);
   }
   const tFloor = performance.now();
-  // as pedras
-  const rocks = rocksOf(map.props || [], PD.math.rng);
+  // as pedras: as da Toca e as em volta que a câmera alcança (NEAR)
+  const keepR = rect ? grow(rect, NEAR, map) : null;
+  const rocks = rocksOf(map.props || [], PD.math.rng, keepR ? (d) => inside(d, keepR) : null);
   const geo = rockGeometry(rocks, view.cam.light);
   const rockMeshes = [];
   for (const pass of [0, 1, 2]) {
@@ -419,7 +528,7 @@ export function buildToca(PD, view, opts = {}) {
       m.frustumCulled = false;
       m.matrixAutoUpdate = false;
       // as transparentes depois de tudo (os quadros dos bichos têm a sua ordem: quadro3d.js)
-      m.renderOrder = pass === 2 ? 20 : pass;
+      m.renderOrder = pass === 2 ? 20 : pass === 1 ? ORDER.rocksWindow : ORDER.rocks;
       group.add(m);
     }
     rockMeshes.push(body, ink);
@@ -443,6 +552,8 @@ export function buildToca(PD, view, opts = {}) {
     fadeTex,
     /** O chão ainda por pintar: uma tarefa por bloco (view3d.js roda umas por quadro antes de ligar o 3D). */
     jobs,
+    /** A máscara das sombras do sol do chão fino (sobe uma vez; view3d.js solta a tela dela depois). */
+    sunTex,
     /** As coisas paradas que fazem sombra no fogo (as pedras; o resto vem dos quadros: quadro3d.js). */
     casters: [{ geometry: geo }],
     /** Larguras do traço (px da tela WebGL) e da casca (cm) para o zoom e a densidade de agora. */

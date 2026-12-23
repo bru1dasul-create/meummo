@@ -1,12 +1,14 @@
-// As bolas das sombras dos bonecos pelo fogo (teste 3D, etapa 2; [arte], 23/12): as mesmas do 2.5D, contas puras (os
-// testes rodam em node). O shader (luz3d.js, figureVis) testa cada bola entre o ponto e o fogo.
+// As bolas das sombras dos bonecos pelo fogo (teste 3D, etapa 2; [arte], 23/12): contas puras (os testes rodam em
+// node). O shader (luz3d.js, figureVis) testa cada bola entre o ponto e o fogo.
 
 /**
- * As bolas de um boneco com esqueleto, as da sombra dele no 2.5D (character/renderer.js, drawShadow): cabeça (15,5 ×
- * o tamanho da cabeça), peito 15, barriga 14, bacia 13, cotovelos 6, mãos 5, coxas 8,5, joelhos 8 e tornozelos 5,5.
- * `out` recebe x, y, z (cm do jogo) e o raio de cada uma.
+ * As bolas de um boneco com esqueleto: uma APROXIMAÇÃO da sombra dele no 2.5D (character/renderer.js, drawShadow), que
+ * passa dezenas de círculos ao longo de cada osso. Aqui são poucas bolas, um pouco maiores que os círculos do 2.5D para
+ * cobrir o osso entre elas: cabeça (15,5 × o tamanho da cabeça, como no 2.5D), peito 15, barriga 14, bacia 13, cotovelos
+ * 6, mãos 5, coxas 8,5, joelhos 8 e tornozelos 5,5 (14 bolas). `lite` (os outros jogadores): sem cotovelos e mãos (10
+ * bolas; na luz do fogo o braço fino quase não aparece). `out` recebe x, y, z (cm do jogo) e o raio de cada uma.
  */
-export function rigBalls(rig, hs, out) {
+export function rigBalls(rig, hs, out, lite = false) {
   const o = (f) => (f && f.o) || f;
   const up = (f, z) => {
     const b = o(f);
@@ -20,8 +22,10 @@ export function rigBalls(rig, hs, out) {
   put(mid(chest, pelvis), 14);
   put(pelvis, 13);
   for (let i = 0; i < 2; i++) {
-    put(rig.elbow && rig.elbow[i], 6);
-    put(rig.hand && o(rig.hand[i]), 5);
+    if (!lite) {
+      put(rig.elbow && rig.elbow[i], 6);
+      put(rig.hand && o(rig.hand[i]), 5);
+    }
     put(mid(rig.hip && rig.hip[i], rig.knee && rig.knee[i]), 8.5);
     put(rig.knee && rig.knee[i], 8);
     put(rig.ankle && rig.ankle[i], 5.5);
@@ -53,4 +57,23 @@ export function groupSphere(balls) {
   let R = 0;
   for (let i = 0; i < balls.length; i += 4) R = Math.max(R, Math.hypot(balls[i] - cx, balls[i + 1] - cy, balls[i + 2] - cz) + balls[i + 3]);
   return { cx, cy, cz, R };
+}
+
+/**
+ * Quem ganha sombra pelo fogo: o herói sempre; depois os mais perto do fogo, enquanto couberem `maxSpheres` bolas e
+ * `maxGroups` grupos. `groups`: [{ balls (x, y, z, r em fila), dist (cm do fogo), hero }]. Devolve os escolhidos, na
+ * ordem (quem não cabe fica de fora, sem tirar a vez de um menor que ainda caiba).
+ */
+export function pickShadowGroups(groups, maxSpheres, maxGroups) {
+  const order = groups.slice().sort((p, q) => (p.hero !== q.hero ? (p.hero ? -1 : 1) : p.dist - q.dist));
+  const out = [];
+  let k = 0;
+  for (const g of order) {
+    const n = g.balls.length / 4;
+    if (out.length >= maxGroups) break;
+    if (k + n > maxSpheres) continue;
+    out.push(g);
+    k += n;
+  }
+  return out;
 }

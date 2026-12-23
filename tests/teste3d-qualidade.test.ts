@@ -53,6 +53,15 @@ describe('a qualidade do teste 3D', () => {
     expect(q.drops).toBe(2);
   });
 
+  it('lento só na espera e rápido depois: não desce (a espera não conta)', () => {
+    const q = new AutoQuality();
+    const a = run(q, 0, AUTO.waitMs / 1000, 40);
+    expect(a.drops).toEqual([]);
+    // (uma janela inteira e mais um pouco a 25 ms)
+    expect(run(q, a.t, AUTO.windowMs / 1000 + 0.2, 25).drops).toEqual([]);
+    expect(q.level).toBe('alta');
+  });
+
   it('60 quadros por segundo nunca desce, e 28 ms certinho também não', () => {
     const q = new AutoQuality();
     expect(run(q, 0, 30, 16.7).drops).toEqual([]);

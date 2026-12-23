@@ -22,7 +22,7 @@ export const toThree = (p) => new THREE.Vector3(p.x, p.z, p.y);
  */
 export const FIG_LAYER = 1;
 
-/** Pontos de uma esfera de raio 1 (icosfera: nível 2 = 162 pontos; nível 1 = 42), para o casco. */
+/** Pontos de uma esfera de raio 1 (icosfera: nível 2 = 162 pontos; nível 1 = 42; nível 0 = 12), para o casco. */
 const spherePoints = (detail) => {
   const g = new THREE.IcosahedronGeometry(1, detail);
   const a = g.getAttribute('position');
@@ -37,22 +37,35 @@ const spherePoints = (detail) => {
   g.dispose();
   return out;
 };
-const SPHERE_PTS = spherePoints(2);
+const SPHERE_PTS = [spherePoints(0), spherePoints(1), spherePoints(2)];
 /**
- * Peça de muitas bolas (os anéis da bermuda, o tronco): menos pontos por bola. A silhueta vem do arranjo das bolas, e a
+ * Peça de muitas bolas (os anéis da bermuda, o tronco): no máximo o nível 1. A silhueta vem do arranjo das bolas, e a
  * perna da bermuda, que muda de forma a cada passo (o joelho dobra), é refeita quase todo quadro andando.
  */
-const SPHERE_PTS_LOW = spherePoints(1);
 const MANY_BALLS = 6;
+/**
+ * O nível da esfera de um pedaço pelo tamanho dele na tela: a maior bola com menos de 4 px de raio, nível 0; menos de
+ * 10 px, nível 1; senão, 2 (sem `pxPerCm`, o 2 de antes). Triângulo menor que um ponto da tela é o pior caso para a placa
+ * de vídeo do celular: medido no 23/12, 148 dos 168 pedaços do Birim tinham menos de 8 px e somavam 87% dos triângulos.
+ */
+export function detailFor(balls, pxPerCm) {
+  const many = balls.length > MANY_BALLS;
+  if (!(pxPerCm > 0)) return many ? 1 : 2;
+  let r = 0;
+  for (const b of balls) if (b.r > r) r = b.r;
+  const px = r * pxPerCm;
+  const lv = px < 4 ? 0 : px < 10 ? 1 : 2;
+  return many ? Math.min(1, lv) : lv;
+}
 
 /**
- * O casco liso de um grupo de bolas ({c: Vector3 (three), r: cm}): BufferGeometry com índice e a normal de cada ponto
- * vinda da bola de onde ele saiu. null se não der casco.
+ * O casco liso de um grupo de bolas ({c: Vector3 (three), r: cm}), com o nível de esfera `detail` (detailFor):
+ * BufferGeometry com índice e a normal de cada ponto vinda da bola de onde ele saiu. null se não der casco.
  */
-export function hullGeometry(balls) {
+export function hullGeometry(balls, detail = detailFor(balls)) {
   const pts = [];
   const nrm = new Map();
-  const unit = balls.length > MANY_BALLS ? SPHERE_PTS_LOW : SPHERE_PTS;
+  const unit = SPHERE_PTS[Math.max(0, Math.min(2, detail))];
   for (const b of balls) {
     const r = Math.max(0.15, b.r);
     for (const u of unit) {
@@ -153,7 +166,8 @@ const TOON_F = /* glsl */ `
     float w = max(fwidth(d), 1e-3) * 1.2;
     vec3 c = mix(TONE_SHADE, TONE_BASE, smoothstep(uShadeAt - w, uShadeAt + w, d));
     c = mix(c, TONE_LIT, smoothstep(uLitAt - w, uLitAt + w, d));
-    float E = fireAt(vW, n, 0.0, 1.0, 1.0);
+    // (a sombra das coisas paradas vale também no boneco: atrás da pedra ou do barril, o fogo não chega)
+    float E = fireAt(vW, n, 0.0, 1.0, fireVis(vW, n));
     c = fireAdd(c, E);
     gl_FragColor = vec4(darken(toSRGB(c), E), uAlpha);
   }`;
@@ -256,7 +270,7 @@ const MERGED_F = /* glsl */ `
     float w = max(fwidth(d), 1e-3) * 1.2;
     vec3 c = mix(vS, vB, smoothstep(uShadeAt - w, uShadeAt + w, d));
     c = mix(c, vL, smoothstep(uLitAt - w, uLitAt + w, d));
-    float E = fireAt(vW, n, 0.0, 1.0, 1.0);
+    float E = fireAt(vW, n, 0.0, 1.0, fireVis(vW, n));
     c = fireAdd(c, E);
     gl_FragColor = vec4(darken(toSRGB(c), E), 1.0);
   }`;
@@ -409,7 +423,7 @@ export class Figure3D {
     this.group = new THREE.Group();
     this.mats = mats;
     this.tol = opts.tol || FIT_TOL;
-    /** key → { g (casco), m (Matrix4: a pose), tones, ref: [Vector3] (os centros do casco), radii, q, on, shapes } */
+    /** key → { g (casco), m (Matrix4: a pose), tones, ref: [Vector3] (os centros do casco), radii, detail, q, on, shapes } */
     this.pieces = new Map();
     this.rebuilds = 0;
     /** Quantas vezes cada pedaço teve o casco refeito, e por quê (para conferir: o ideal é quase sempre "moveu"). */
@@ -432,18 +446,28 @@ export class Figure3D {
   setInkWidth(cm) {
     this.mats.ink.uniforms.uW.value = cm;
   }
-  update(parts) {
+  /**
+   * `pxPerCm`: quantos pontos da tela WebGL cada cm ocupa agora (zoom × densidade), para o nível da esfera de cada
+   * pedaço (detailFor). Um pedaço só é refeito por isso quando precisa de MAIS detalhe (o zoom aumentou): diminuir o
+   * zoom não refaz nada. `deadline` (o relógio do performance.now, em ms): passou dele, os cascos que faltam ficam para a
+   * próxima vez (a preparação do 3D monta o boneco aos poucos, sem travar o quadro; o pedaço ainda sem o casco novo
+   * some até lá). Devolve se ficou tudo pronto.
+   */
+  update(parts, pxPerCm, deadline = Infinity) {
     const seen = new Set();
+    let pending = false;
     for (const p of parts) {
       seen.add(p.key);
       let pc = this.pieces.get(p.key);
       const centers = p.balls.map((b) => b.c);
       const radii = p.balls.map((b) => b.r);
-      const sameBalls = (e) => e.ref.length === centers.length && radii.every((r, i) => Math.abs(r - e.radii[i]) < 0.05);
+      const detail = detailFor(p.balls, pxPerCm);
+      const sameBalls = (e) => e.ref.length === centers.length && e.detail >= detail && radii.every((r, i) => Math.abs(r - e.radii[i]) < 0.05);
       let fit = null;
       let why = 'novo';
       if (pc) {
         if (pc.ref.length !== centers.length) why = 'contagem';
+        else if (pc.detail < detail) why = 'detalhe';
         else if (!sameBalls(pc)) why = 'raio';
         else {
           fit = rigidFit(pc.ref, centers, pc.q);
@@ -459,30 +483,37 @@ export class Figure3D {
           const f2 = rigidFit(e.ref, centers, null);
           if (f2.err > this.tol) continue;
           pc.shapes.splice(i, 1);
-          pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii });
+          pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii, detail: pc.detail });
           pc.g = e.g;
           pc.ref = e.ref;
           pc.radii = e.radii;
+          pc.detail = e.detail;
           fit = f2;
         }
+      }
+      if (!fit && performance.now() > deadline) {
+        pending = true;
+        if (pc) pc.on = false;
+        continue;
       }
       if (!fit) {
         const tag = `${p.key} ${why}`;
         this.why.set(tag, (this.why.get(tag) || 0) + 1);
-        const g = hullGeometry(p.balls);
+        const g = hullGeometry(p.balls, detail);
         // (sem casco: o pedaço fica como estava)
         if (!g) continue;
         this.rebuilds++;
         if (!pc) {
-          pc = { g, m: new THREE.Matrix4(), tones: null, ref: [], radii: [], q: null, on: true, shapes: [] };
+          pc = { g, m: new THREE.Matrix4(), tones: null, ref: [], radii: [], detail, q: null, on: true, shapes: [] };
           this.pieces.set(p.key, pc);
         } else {
-          pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii });
+          pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii, detail: pc.detail });
           while (pc.shapes.length > KEEP_SHAPES) pc.shapes.shift().g.dispose();
           pc.g = g;
         }
         pc.ref = centers.map((c) => c.clone());
         pc.radii = radii.slice();
+        pc.detail = detail;
         pc.q = null;
         pc.m.identity();
       } else {
@@ -495,6 +526,7 @@ export class Figure3D {
     // o que não veio neste quadro (ex.: a franja virada para trás) some, sem apagar
     for (const [key, pc] of this.pieces) if (!seen.has(key)) pc.on = false;
     this._pack();
+    return !pending;
   }
   /** Junta os pedaços visíveis numa geometria só, já na pose (pontos e normais no mundo, os 3 tons em cada ponto). */
   _pack() {
@@ -506,7 +538,8 @@ export class Figure3D {
       nv += pc.g.attributes.position.count;
       ni += pc.g.index.count;
     }
-    if (nv > this.capV || ni > this.capI) this._grow(Math.ceil(nv * 1.3) + 64, Math.ceil(ni * 1.3) + 192);
+    // (também sem nenhum pedaço ainda: a montagem aos poucos pode não ter feito casco nenhum na 1ª vez)
+    if (!this.capV || nv > this.capV || ni > this.capI) this._grow(Math.ceil(nv * 1.3) + 64, Math.ceil(ni * 1.3) + 192);
     const geo = this.mesh.geometry;
     const P = geo.attributes.position.array, N = geo.attributes.normal.array;
     const CB = geo.attributes.cBase.array, CS = geo.attributes.cShade.array, CL = geo.attributes.cLit.array;
@@ -645,12 +678,13 @@ export class HeadExtras3D {
     this.cap = mk(UNIT_SPHERE, capMat);
     this.capInkMesh = mk(UNIT_SPHERE, capInk);
     // as 11 peças pequenas (aros, lentes, ponte, olhos, íris e sobrancelhas): cada uma guarda a matriz dela (e o raio do
-    // teste do rosto acerta nela), mas não é desenhada sozinha: o desenho é um só, com uma cópia por peça (`inst`)
-    this._pieceMat = toonMaterial(light, FRAME);
+    // teste do rosto acerta nela), mas fica fora da cena (nem compila: o three compila até o que está escondido) e o
+    // desenho é um só, com uma cópia por peça (`inst`)
     const tones = [];
     const piece = (mat) => {
-      const m = mk(SMALL_SPHERE, this._pieceMat);
-      m.visible = false;
+      const m = new THREE.Mesh(SMALL_SPHERE, LOOSE_MAT);
+      m.matrixAutoUpdate = false;
+      m.layers.set(FIG_LAYER);
       tones.push(mat);
       return m;
     };
@@ -749,8 +783,10 @@ export class HeadExtras3D {
       place(this.irises[i], P(ex + sx * 0.15 - gx, fy.eye + 0.1, E.z + gz), R, U, F, E.iris * 1.05 * hs, E.iris * hs * Math.min(1, open * 1.4), 0.3);
       place(this.brows[i], P(ex * 1.02, fy.brow, E.z + 3.4 - blink * 0.5), R, U, F, 3.3 * hs, 0.75 * hs, 0.4);
     });
-    // as cópias: a matriz de cada peça (a íris escondida no piscar: encolhida a nada)
+    // as cópias: a matriz de cada peça (a íris escondida no piscar: encolhida a nada). (As peças ficam fora da cena: a
+    // matriz no mundo é a própria, a cabeça fica no ponto zero)
     this.pieces.forEach((m, i) => {
+      m.matrixWorld.copy(m.matrix);
       const hidden = (m === this.irises[0] || m === this.irises[1]) && blink >= 0.85;
       this.inst.setMatrixAt(i, hidden ? ZERO : m.matrix);
     });

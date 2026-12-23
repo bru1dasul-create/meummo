@@ -7,7 +7,7 @@
 // mostram o que a conta faz.
 
 import { describe, expect, it } from 'vitest';
-import { LIGHT, LIGHT_GLSL, MAX_GROUPS, MAX_SPHERES, fireFall, fireFlicker } from '../prototipos/pindorama-3d/js/luz3d.js';
+import { LIGHT, LIGHT_GLSL, MAX_GROUPS, MAX_SPHERES, darkTint, fireFall, fireFlicker } from '../prototipos/pindorama-3d/js/luz3d.js';
 
 const flat = (s: string) => s.replace(/\s+/g, ' ');
 type V3 = [number, number, number];
@@ -121,6 +121,27 @@ describe('o escuro do 2.5D no 3D', () => {
   it('o tom escuro começa no da caverna (o mesmo do 2.5D) e muda com a noite', () => {
     const t = LIGHT.uDarkTint.value;
     expect([t.x, t.y, t.z].map((v: number) => Math.round(v * 255))).toEqual([4, 14, 18]);
+  });
+
+  // a conta do _drawAtmosphere do 2.5D (view.js): o escuro da caverna rgba(4, 14, 18), até 0,7 (dark × 1,15), e o da
+  // noite rgba(6, 12, 34), até 0,78 (night × 0,78); cada um só a partir de 0,01. O tom é a mistura pelo peso de cada um
+  const tintOf = (atm: { dark?: number; night?: number } | null) => darkTint(atm).map((v: number) => Math.round(v * 255 * 100) / 100);
+  it('o tom de dia, na caverna: o escuro da caverna puro', () => {
+    expect(tintOf({ dark: 0.82, night: 0 })).toEqual([4, 14, 18]);
+    // (a noite abaixo de 0,01 o 2.5D nem desenha)
+    expect(tintOf({ dark: 0.82, night: 0.009 })).toEqual([4, 14, 18]);
+  });
+
+  it('o tom de noite: o da noite pesa pelo alfa dele', () => {
+    expect(tintOf({ dark: 0, night: 1 })).toEqual([6, 12, 34]);
+    // caverna (0,7) e noite (0,78): w = 0,78 / 1,48
+    const w = 0.78 / (0.7 + 0.78);
+    expect(tintOf({ dark: 0.82, night: 1 })).toEqual([4 + 2 * w, 14 - 2 * w, 18 + 16 * w].map((v) => Math.round(v * 100) / 100));
+  });
+
+  it('sem escuro nenhum (ou sem a hora), o da caverna', () => {
+    expect(tintOf({ dark: 0, night: 0 })).toEqual([4, 14, 18]);
+    expect(tintOf(null)).toEqual([4, 14, 18]);
   });
 
   it('as bolas das sombras dos bonecos cabem nos números do shader', () => {

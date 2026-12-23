@@ -13,6 +13,13 @@
 // mistura em sRGB (é um canvas). Por isso nenhum material daqui inclui o colorspace_fragment do three.
 import * as THREE from 'three';
 
+/**
+ * Quantas bolas e quantos grupos (bonecos) cabem nas sombras dos bonecos: o herói (14 bolas), dois outros jogadores (10
+ * cada) e a Cuca (5 ou 6), todos de uma vez.
+ */
+export const MAX_SPHERES = 40;
+export const MAX_GROUPS = 4;
+
 /** Os números da luz que todo material 3D lê. São os mesmos objetos em todos: mudar aqui muda em todos. */
 export const LIGHT = {
   /** Onde está o fogo (three, cm). Longe = sem fogo. */
@@ -43,20 +50,33 @@ export const LIGHT = {
    * As sombras dos bonecos pelo fogo (eles se mexem: não cabem no cubo). Cada boneco é um grupo de bolas (three, cm; o
    * raio em w): `uGrp` = a bola que envolve o grupo e `uGrpIdx` = [início, fim) das bolas dele em `uSph`.
    */
-  uSph: { value: Array.from({ length: 32 }, () => new THREE.Vector4(0, -1e6, 0, 0)) },
-  uGrp: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -1e6, 0, 0)) },
-  uGrpIdx: { value: Array.from({ length: 4 }, () => new THREE.Vector2(0, 0)) },
+  uSph: { value: Array.from({ length: MAX_SPHERES }, () => new THREE.Vector4(0, -1e6, 0, 0)) },
+  uGrp: { value: Array.from({ length: MAX_GROUPS }, () => new THREE.Vector4(0, -1e6, 0, 0)) },
+  uGrpIdx: { value: Array.from({ length: MAX_GROUPS }, () => new THREE.Vector2(0, 0)) },
   uGrpN: { value: 0 },
 };
-/** Quantas bolas e quantos grupos (bonecos) cabem nas sombras dos bonecos. */
-export const MAX_SPHERES = 32;
-export const MAX_GROUPS = 4;
 
 /** A queda da luz com a distância d (cm), a mesma conta do `fireFall` dos shaders. */
 export function fireFall(d, half = LIGHT.uFireHalf.value, R = LIGHT.uFireR.value) {
   const q = d / half;
   const t = Math.min(1, Math.max(0, (d - 0.75 * R) / (0.25 * R)));
   return (1 - t * t * (3 - 2 * t)) / (1 + q * q);
+}
+
+/**
+ * O tom do escuro do 2.5D nesta hora (sRGB, 0 a 1): o do escuro da caverna, rgb(4, 14, 18), e o da noite, rgb(6, 12,
+ * 34), cada um com o peso que o 2.5D dá a ele (view.js, _drawAtmosphere: min(0,7; escuro × 1,15) e min(0,78; noite ×
+ * 0,78), só a partir de 0,01). A parte da camada que passa desse tom é brilho (luz3d: darken).
+ */
+export function darkTint(atm, out = [0, 0, 0]) {
+  const dark = (atm && atm.dark) || 0, night = (atm && atm.night) || 0;
+  const a = dark >= 0.01 ? Math.min(0.7, dark * 1.15) : 0;
+  const n = night >= 0.01 ? Math.min(0.78, night * 0.78) : 0;
+  const w = n / (a + n || 1);
+  out[0] = (4 + 2 * w) / 255;
+  out[1] = (14 - 2 * w) / 255;
+  out[2] = (18 + 16 * w) / 255;
+  return out;
 }
 
 /** O tremor do fogo no tempo t (s): 1 ± 13% (o 9t é o das chamas do 2.5D, sul.js). */
@@ -75,9 +95,9 @@ export const LIGHT_GLSL = /* glsl */ `
   uniform vec2 uViewPx;
   uniform samplerCube uFireShadow;
   uniform float uFireShadowOn, uFireFar;
-  uniform vec4 uSph[32];
-  uniform vec4 uGrp[4];
-  uniform vec2 uGrpIdx[4];
+  uniform vec4 uSph[${MAX_SPHERES}];
+  uniform vec4 uGrp[${MAX_GROUPS}];
+  uniform vec2 uGrpIdx[${MAX_GROUPS}];
   uniform int uGrpN;
 
   // a queda com a distância: metade na meia distância e some no alcance
@@ -111,7 +131,7 @@ export const LIGHT_GLSL = /* glsl */ `
     vec3 d = uFirePos - w;
     float L = length(d);
     vec3 u = d / max(L, 1.0);
-    for (int g = 0; g < 4; g++) {
+    for (int g = 0; g < ${MAX_GROUPS}; g++) {
       if (g >= uGrpN) break;
       vec4 G = uGrp[g];
       vec3 c = G.xyz - w;

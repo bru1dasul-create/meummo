@@ -4,7 +4,7 @@
 // comum).
 
 import { describe, expect, it } from 'vitest';
-import { packShelves } from '../prototipos/pindorama-3d/js/quadro3d.js';
+import { atlasSize, packShelves } from '../prototipos/pindorama-3d/js/quadro3d.js';
 
 type Size = { w: number; h: number };
 const overlap = (a: { x: number; y: number } & Size, b: { x: number; y: number } & Size) =>
@@ -44,5 +44,26 @@ describe('a tela dos objetos parados', () => {
   it('a mesma arrumação para os mesmos tamanhos (a tela não pisca)', () => {
     const sizes = [{ w: 300, h: 200 }, { w: 300, h: 200 }, { w: 120, h: 90 }];
     expect(packShelves(sizes, 512, 1024)).toEqual(packShelves(sizes, 512, 1024));
+  });
+
+  it('a tela do tamanho do que está nela: a menor área onde tudo cabe (largura de 256 a 2048, altura de 64 em 64)', () => {
+    const few = atlasSize([{ w: 100, h: 50 }, { w: 80, h: 40 }], 4096);
+    expect([few.W, few.H]).toEqual([256, 64]);
+    expect(few.at.every(Boolean)).toBe(true);
+    const sizes = Array.from({ length: 27 }, (_, i) => ({ w: 120 + (i % 5) * 60, h: 160 + (i % 3) * 90 }));
+    const many = atlasSize(sizes, 4096);
+    expect(many.at.every(Boolean)).toBe(true);
+    expect(many.H % 64).toBe(0);
+    for (const W of [256, 512, 1024, 2048]) {
+      const r = packShelves(sizes, W, 4096);
+      if (r.at.every(Boolean)) expect(many.W * many.H).toBeLessThanOrEqual(W * Math.max(64, Math.ceil(r.height / 64) * 64));
+    }
+  });
+
+  it('o que não cabe em largura nenhuma: a maior largura, e só ele fica de fora', () => {
+    const r = atlasSize([{ w: 3000, h: 10 }, { w: 10, h: 10 }], 4096);
+    expect(r.W).toBe(2048);
+    expect(r.at[0]).toBe(null);
+    expect(r.at[1]).not.toBe(null);
   });
 });
