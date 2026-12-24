@@ -50,6 +50,24 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
   - `js/bolas3d.js`: as bolas das sombras dos bonecos pelo fogo (as mesmas da sombra deles no 2.5D; quem ganha sombra
     quando o fogo não dá para todos: `pickShadowGroups`, o herói primeiro).
   - `js/qualidade3d.js`: os níveis (`?q3d=alta|media|baixa`) e a descida automática.
+- Etapa 3 (a Cuca em 3D, a prévia, 23/12):
+  - `js/bicho3d.js`: o desenho 2.5D da Cuca (`cuca.js`, sem mudar nada) gravado a cada quadro por uma câmera que guarda
+    o ponto 3D de cada ponto da tela (`captureCreature`), e a malha 3D montada dele (`Bicho3D`): cada volume vira casco
+    3D (ou elipsoide, se pequeno ou redondo), os braços tubos, a colher um tubo com contorno, os olhos e a boca adesivos
+    colados no volume pela linha de visão (o lugar na tela é o do 2.5D); tudo numa malha com os materiais do Birim
+    (2 chamadas). Os detalhes vêm do ângulo da câmera do jogo; a mão da colher, da câmera de sempre. A ordem das partes
+    (a saia, o braço de lá, o tronco, a colher, a cabeça) é a conta do 2.5D feita da câmera que grava: enquanto grava, o
+    `PD.creatures.byDepth` é trocado por ela (girada, a Cuca fica como a Cuca girada na câmera de sempre). Com a câmera
+    do outro lado da colher, o braço que o 2.5D pinta atrás do tronco fica do lado de cá (`nearPart` no quadro gravado):
+    ele cobre o que é das outras partes. A peça solta pintada por cima de outra (o caldo na concha) vai para a frente
+    dela, como na ordem da pintura, sem passar da frente de quem o 2.5D pinta depois dela nem da base dela (a base que
+    também é peça solta passa adiante o limite dela: a folha sobre a folha); o risco (o fiapo da franja, a garra) anda
+    ponto a ponto, e a placa e a elipse andam inteiras (ponto a ponto, o meio do triângulo atravessava quem fica na
+    frente: a boca virava uma placa por cima do focinho); o teto é a frente desenhada de quem está na frente (a do volume
+    redondo também, pela grade da tela). A mão (o volume pequeno na ponta do braço) vai do mesmo jeito, inteira, para a
+    frente do braço, que o casco dele a cobria; as garras, riscos sem ponto gravado, ficam na fundura da mão (o ponto
+    gravado mais perto, da mesma parte, depois do último volume). O que fica dentro da boca do caldeirão vai para uma
+    fatia fina na frente do quadro dele (só na profundidade, na mesma ordem). `?cuca=cartaz` volta à Cuca em quadro.
 - Ligar a regra literal do escuro do 2.5D: `?escuro=igual`. Os números do 3D no jogo: `PD.view.stats3d()` (chamadas,
   triângulos, programas, memória das texturas, nível, tempos).
 - O preparo: na caverna, os desenhos compilam sem travar; com o herói a 15 m da Toca, o resto é feito em pedaços de até
