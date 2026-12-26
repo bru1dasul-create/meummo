@@ -20,7 +20,9 @@ import { BOARD_PUSH, DECAL, MAX_WINDOWS, NEAR, ORDER, WINDOW, bakeFireShadow, bo
 import { Boards, StaticBoards, atlasPick, fxParts, paintBounds } from './quadro3d.js';
 import { floorUploadSteps } from './chao3d.js';
 import { prepList, prepRun } from './preparo3d.js';
-import { Bicho3D, captureCreature, withRestSide } from './bicho3d.js';
+import { Bicho3D } from './bicho3d.js';
+import { captureCreature, withRestSide } from './gravacao3d.js';
+import { paintMaterials } from './pintura3d.js';
 
 const PD = window.PD;
 const M = PD.math;
@@ -187,8 +189,8 @@ function cucaCartaz() {
   return typeof location !== 'undefined' && /[?&#]cuca=cartaz/.test(`${location.search}${location.hash}`);
 }
 /**
- * Os bichos que viram 3D (bicho3d.js: o desenho do 2.5D gravado a cada quadro). Por enquanto só a Cuca (a etapa 3 do
- * teste, a prévia); os outros seguem em quadro.
+ * Os bichos que viram 3D (gravacao3d.js e bicho3d.js: o desenho do 2.5D gravado e montado a cada quadro). Por enquanto
+ * só a Cuca (a etapa 3 do teste); os outros seguem em quadro.
  */
 const BICHOS_3D = new Set(['cuca']);
 /** A transparência do bicho no desenho do 2.5D (caindo ao ser vencido; aparecendo): creature.js e cuca.js, drawable. */
@@ -384,6 +386,7 @@ class View3D extends PD.View {
     this.figures = new Map(); // id → { fig, head, group, R, ctx, box, sig }
     /** Os bichos em 3D (a Cuca): id → Bicho3D. Com `?cuca=cartaz`, nenhum (a Cuca fica em quadro, como antes). */
     this.bichos = new Map();
+    this.paintMats = paintMaterials(this.light);
     this.cucaCartaz = cucaCartaz();
     /** Quantos bonecos já foram criados (o preparo vê se o passo dele criou um: preparo3d.js, `fresh`). */
     this.figuresMade = 0;
@@ -490,7 +493,7 @@ class View3D extends PD.View {
     const warm = new THREE.Group();
     // (os de mentira dos quadros ficam guardados até o fim: soltos, o three jogaria fora o programa compilado)
     this._warmMats = this.boards.sampleMaterials();
-    for (const m of [this.figMats.toon, this.figMats.ink, ...this._warmMats]) warm.add(new THREE.Mesh(dummy, m));
+    for (const m of [...this._figureMats(), ...this._warmMats]) warm.add(new THREE.Mesh(dummy, m));
     // (e os da cabeça do Birim: o boné cortado, a tinta dele e as peças pequenas, que antes compilavam no 1º quadro 3D)
     if (BIRIM) {
       this._warmHead = new HeadExtras3D(this.light, BIRIM);
@@ -676,7 +679,7 @@ class View3D extends PD.View {
       tmp.add(o);
       add(o);
     };
-    for (const m of [this.figMats.toon, this.figMats.ink, ...(this._warmMats || [])]) dummy(m, gN);
+    for (const m of [...this._figureMats(), ...(this._warmMats || [])]) dummy(m, gN);
     for (const m of [...this.staticBoards.mats, ...this.overlayBoards.mats]) dummy(m, g0);
     if (this._warmHead) {
       tmp.add(this._warmHead.group);
@@ -1100,22 +1103,8 @@ class View3D extends PD.View {
       }
       const foot = a && a.creature ? a.creature.pos : null;
       const anchor = foot ? { x: foot.x, y: foot.y, z: foot.z || 0 } : { x: (d.fp.x0 + d.fp.x1) / 2, y: (d.fp.y0 + d.fp.y1) / 2, z: 0 };
-      if (a && this._isBicho3d(a)) {
-        // o bicho 3D: em quadro, só o que o 2.5D pinta por cima dele (as notas da cantiga, as faíscas do desmaio), logo na
-        // frente do corpo (o quadro em pé passa na frente de quem avança menos que push · cosP no chão: bicho3d.js,
-        // frontOf) e com a caixa do que ele pinta (as notas sobem para fora da caixa do corpo). A revisão de 23/12 achou
-        // as notas e as faíscas atrás da saia e do peito 3D, com o quadro a 30 cm
-        const after = a.creature.__parts && a.creature.__parts.after;
-        if (!after) continue;
-        const paint = (c) => this._bichoAfter(c, a.creature, after);
-        const pb = paintBounds(paint);
-        const box = pb === undefined ? d.bounds : overlayBox(pb, screen, screen);
-        if (!box) continue;
-        const b = this.bichos.get(a.id);
-        const push = Math.max(30, (b ? b.front : 0) / Math.max(0.2, cam.cosP) + 6);
-        B.show({ key: `b${a.id}`, anchor, box, paint, stamp: null, push, order: 1 });
-        continue;
-      }
+      // (o bicho 3D vai inteiro na malha dele, com o que o 2.5D pinta por cima: as notas da cantiga, as faíscas)
+      if (a && this._isBicho3d(a)) continue;
       const push = a ? 30 : 0;
       B.show({ key: a ? `b${a.id}` : `smoke${d.fp.x0.toFixed(0)}${d.fp.y0.toFixed(0)}`, anchor, box: d.bounds, paint: d.draw, stamp: null, push, order: 1 });
     }
@@ -1145,7 +1134,7 @@ class View3D extends PD.View {
       if (!now.has(p.key)) continue;
       const anchor = { x: p.x, y: p.y, z: 0 };
       const ink = Math.max(1, 1.05 * cam.zoom);
-      SB.add({ key: p.key, anchor, plane: p.plane, box, paint: (c) => withTurnedBox(cam, () => p.fl.paint(c, cam, p.d, 0, ink)), stamp: camKey, push: p.push, fade: p.fade, shadowed: p.d.kind !== 'caldeirao' });
+      SB.add({ key: p.key, anchor, plane: p.plane, box, paint: (c) => withTurnedBox(cam, () => p.fl.paint(c, cam, p.d, 0, ink)), stamp: camKey, push: p.push, fade: p.fade, shadowed: p.d.kind !== 'caldeirao', ground: true });
       if (p.fl.overlay && within(box, 0)) {
         // a camada (o fogo, a gravura acesa) é repintada e sobe a cada quadro: só a caixa do que ela pinta agora, dentro da
         // do objeto e da tela (quadro3d.js, paintBounds; fora da tela, nem pergunta). A 3ª revisão (23/12) achou o menir
@@ -1502,7 +1491,7 @@ class View3D extends PD.View {
   }
 
   /**
-   * O desenho 2.5D de cada um; o do bicho 3D com a colher na mão da câmera de sempre (a mesma da malha: bicho3d.js,
+   * O desenho 2.5D de cada um; o do bicho 3D com a colher na mão da câmera de sempre (a mesma da malha: gravacao3d.js,
    * withRestSide), também no que vai por cima (o contorno dos Olhos de Gavião) e nas sombras (no chão e no fogo). A
    * revisão de 23/12 achou, girando, o contorno e as sombras com a colher na outra mão.
    */
@@ -1517,16 +1506,15 @@ class View3D extends PD.View {
   }
 
   /**
-   * Os bichos 3D na pose deste quadro (bicho3d.js): o desenho do 2.5D de cada um gravado e montado numa malha só, com os
-   * materiais do Birim. Quem está fora da tela não é montado (como o boneco: some e volta). Se a gravação der erro, o
-   * bicho volta para o quadro do 2.5D (avisado uma vez no console) e o resto do 3D segue.
+   * Os bichos 3D na pose deste quadro: o desenho do 2.5D de cada um gravado (gravacao3d.js) e montado numa malha só
+   * (bicho3d.js), na ordem da pintura dele (pintura3d.js). Quem está fora da tela não é montado (como o boneco: some e
+   * volta). Se a gravação der erro, o bicho volta para o quadro do 2.5D (avisado uma vez no console) e o resto do 3D
+   * segue.
    */
   _updateBichos(actors) {
     if (!this.bichos || !this.scene) return;
     const t0 = performance.now();
     const zoom = this.cam.zoom;
-    // (o mesmo contorno do Birim: _updateFigures)
-    const inkW = (Math.min(3.6, Math.max(1.6, 1.2 * zoom)) / zoom) * 0.55;
     const live = new Set();
     let any = false;
     for (const d of actors) {
@@ -1535,25 +1523,27 @@ class View3D extends PD.View {
       live.add(a.id);
       let b = this.bichos.get(a.id);
       const c = a.creature;
-      if (!d.seen || creatureAlpha(c) < 0.5) {
+      const alpha = creatureAlpha(c);
+      if (!d.seen || alpha < 0.02) {
         if (b) b.group.visible = false;
         continue;
       }
       if (!b) {
-        b = new Bicho3D(this.figMats);
-        b.group.traverse((o) => {
-          if (o.isMesh) o.renderOrder = ORDER.figures;
-        });
+        b = new Bicho3D(this.paintMats);
+        // (cada um com a cor e o fundo dele antes do próximo)
+        b.setOrder(ORDER.bichos + 0.02 * (this.bichos.size % 100));
         this.scene.add(b.group);
         this.bichos.set(a.id, b);
       }
       try {
-        this.figMats.ink.uniforms.uW.value = inkW;
+        // (o contorno do 2.5D: 1,1 cm e nunca menos que 1 pixel; sumindo ou aparecendo, transparente como nele)
+        b.inkScale = Math.max(1, 1.1 * zoom) / (1.1 * zoom);
+        b.fade = alpha;
         // (o desenho gravado do ângulo da câmera do jogo: os detalhes que o 2.5D mostraria daqui; o que fica dentro da boca
         // do caldeirão, por cima do quadro dele: a colher mexendo o caldo, como no 2.5D. O quadro gravado de antes é
         // reaproveitado: ninguém mais olha para ele)
         b.frame = captureCreature(PD, c, this.cam.toCamera, b.frame);
-        b.update(b.frame, inkW, this._cauldronPull(c));
+        b.update(b.frame, this._cauldronPull(c));
         b.group.visible = true;
         any = true;
       } catch (error) {
@@ -1583,19 +1573,9 @@ class View3D extends PD.View {
     return { x: cd.x, y: cd.y, r: Number.isFinite(cd.r) ? cd.r : 70, front: (BOARD_PUSH.caldeirao || 0) * this.cam.cosP + 10 };
   }
 
-  /** O que o 2.5D pinta por cima do bicho (as notas, as faíscas), no tamanho e na transparência dele (drawable). */
-  _bichoAfter(ctx, c, after) {
-    ctx.save();
-    ctx.globalAlpha *= creatureAlpha(c);
-    const sz = c.size || 1;
-    if (Math.abs(sz - 1) > 1e-3) {
-      const f = this.cam.p({ x: c.pos.x, y: c.pos.y, z: c.groundZ || 0 });
-      ctx.translate(f.x, f.y);
-      ctx.scale(sz, sz);
-      ctx.translate(-f.x, -f.y);
-    }
-    after(ctx);
-    ctx.restore();
+  /** Os materiais dos bonecos e dos bichos 3D (para compilar e aquecer antes da porta). */
+  _figureMats() {
+    return [this.figMats.toon, this.figMats.ink, this.paintMats.color, this.paintMats.depth];
   }
 
   _disposeBicho(b) {
@@ -1711,10 +1691,7 @@ class View3D extends PD.View {
     if (this._warmHead) this._warmHead.dispose();
     this._warmHead = null;
     if (this.toca) this.toca.dispose();
-    if (this.figMats) {
-      this.figMats.toon.dispose();
-      this.figMats.ink.dispose();
-    }
+    if (this.figMats) for (const m of this._figureMats()) m.dispose();
     if (this.shadowRT) this.shadowRT.dispose();
     if (this.darkTex) this.darkTex.dispose();
     if (this.decalTex) this.decalTex.dispose();
@@ -1739,7 +1716,7 @@ class View3D extends PD.View {
       this.glCanvas.width = this.glCanvas.height = 1;
       this.glCanvas.remove();
     }
-    this.gl = this.glCanvas = this.scene = this.toca = this.boards = this.staticBoards = this.overlayBoards = this.figMats = null;
+    this.gl = this.glCanvas = this.scene = this.toca = this.boards = this.staticBoards = this.overlayBoards = this.figMats = this.paintMats = null;
     this.shadowRT = this.darkTex = this.decalTex = null;
     this.props3d = [];
   }

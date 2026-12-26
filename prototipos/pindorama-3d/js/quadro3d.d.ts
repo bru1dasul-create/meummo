@@ -11,6 +11,8 @@ type BoardSpec = {
   /** cm para a câmera; ou [embaixo, em cima]: o quadro inclinado */
   push?: number | [number, number];
   plane?: { x: number; y: number; at: { x: number; y: number } } | null;
+  /** De pé no chão: o que a pintura tem abaixo do pé fica deitado nele (só na tela dos objetos, StaticBoards). */
+  ground?: boolean;
   stamp?: string | null;
   order?: number;
   fade?: number;
@@ -29,10 +31,10 @@ export class StaticBoards {
   constructor(scene: unknown, maxTexture?: number, opts?: { order?: [number, number]; always?: boolean });
   /** O lugar de cada um na tela (u, v; a tela sobe virada), da última pintura. */
   slots: ({ u0: number; u1: number; v0: number; v1: number } | null)[];
-  geometry: { attributes: { position: { array: ArrayLike<number> } } };
+  geometry: { attributes: { position: { array: ArrayLike<number> }; uv: { array: ArrayLike<number> } } };
   begin(boards: unknown, stamp: string, hold?: boolean): void;
   add(spec: BoardSpec): void;
-  /** Quantos foram na malha. */
+  /** Quantos quadros foram na malha (o que está de pé no chão pode ir em dois). */
   end(): number;
   dispose(): void;
 }

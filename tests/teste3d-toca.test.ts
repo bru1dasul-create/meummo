@@ -309,5 +309,8 @@ describe('a ordem de desenho da Toca 3D', () => {
     const o = ORDER;
     expect(o.rocks < o.figures && o.figures < o.rocksWindow && o.rocksWindow < o.fine && o.fine < o.coarse && o.coarse < o.back).toBe(true);
     expect(o.boards).toBeGreaterThan(o.back);
+    // (os bichos 3D misturam as beiradas com o que está atrás: depois do miolo dos quadros, antes da janela nas pedras, em 20)
+    expect(o.bichos).toBeGreaterThan(o.boards);
+    expect(o.bichos + 2).toBeLessThan(20);
   });
 });

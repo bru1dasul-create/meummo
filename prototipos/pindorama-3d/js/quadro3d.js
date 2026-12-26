@@ -618,7 +618,8 @@ export class StaticBoards {
     this.canvas.height = 64;
     this.ctx = this.canvas.getContext('2d');
     this.tex = null;
-    const n = ATLAS_MAX * 4;
+    // (o que está de pé no chão pode ir em dois pedaços: _mesh)
+    const quads = ATLAS_MAX * 2, n = quads * 4;
     const g = new THREE.BufferGeometry();
     const attr = (size) => new THREE.BufferAttribute(new Float32Array(n * size), size).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', attr(3));
@@ -627,12 +628,12 @@ export class StaticBoards {
     g.setAttribute('aNormal', attr(3));
     g.setAttribute('aRight', attr(3));
     g.setAttribute('aFadeShadow', attr(2));
-    const idx = new Uint16Array(ATLAS_MAX * 6);
-    for (let i = 0; i < ATLAS_MAX; i++) idx.set([4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 2, 4 * i + 1, 4 * i + 3], 6 * i);
+    const idx = new Uint16Array(quads * 6);
+    for (let i = 0; i < quads; i++) idx.set([4 * i, 4 * i + 1, 4 * i + 2, 4 * i + 2, 4 * i + 1, 4 * i + 3], 6 * i);
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     // (o lugar de cada canto no quadro: 0 = embaixo à esquerda, 1 = embaixo à direita, 2 = em cima à esquerda, 3 = em cima à direita)
     const local = g.attributes.aLocal.array;
-    for (let i = 0; i < ATLAS_MAX; i++) local.set([0, 0, 1, 0, 0, 1, 1, 1], 8 * i);
+    for (let i = 0; i < quads; i++) local.set([0, 0, 1, 0, 0, 1, 1, 1], 8 * i);
     g.setDrawRange(0, 0);
     this.geometry = g;
     this.mats = [0, 1].map(atlasMaterial);
@@ -674,7 +675,10 @@ export class StaticBoards {
     this.items = [];
     this.painted = 0;
   }
-  /** Um objeto: o mesmo `spec` do quadro comum (key, anchor, plane, box, paint, push, fade, shadowed). */
+  /**
+   * Um objeto: o mesmo `spec` do quadro comum (key, anchor, plane, box, paint, push, fade, shadowed) e `ground`: está de pé
+   * no chão, e o que a pintura tem abaixo do pé (as pedras da frente da fogueira) fica deitado nele, em vez de afundar.
+   */
   add(spec) {
     this.items.push(spec);
   }
@@ -742,20 +746,19 @@ export class StaticBoards {
     }
   }
 
-  /** A malha: os cantos de cada um (a câmera pode ter girado sem repintar: o plano sai sempre de novo). */
+  /**
+   * A malha: os cantos de cada um (a câmera pode ter girado sem repintar: o plano sai sempre de novo). O quadro em pé fura o
+   * chão abaixo do pé: a parte de baixo do que está no chão (`ground`) vai num pedaço só dela, da linha onde ele fura para
+   * baixo, com cada canto trazido pela linha de visão até FX_FLOOR do chão (a imagem não sai do lugar). Até 26/12, as
+   * pedras da frente da fogueira apareciam cortadas.
+   */
   _mesh(items, extra, B, cam) {
     const g = this.geometry;
     const pos = g.attributes.position.array, uv = g.attributes.uv.array;
     const nor = g.attributes.aNormal.array, rig = g.attributes.aRight.array, fs = g.attributes.aFadeShadow.array;
     let k = 0;
-    items.forEach((it, i) => {
-      const sl = this.slots[i];
-      if (!sl) {
-        extra.push(it);
-        return;
-      }
-      planeOf(it, cam, B.cosP);
-      // (os quatro cantos: embaixo à esquerda, embaixo à direita, em cima à esquerda, em cima à direita)
+    // (os quatro cantos: embaixo à esquerda, embaixo à direita, em cima à esquerda, em cima à direita)
+    const quad = (it, sl, v0, v1) => {
       const fade = it.fade || 0, shade = it.shadowed === false ? 0 : 1;
       for (let j = 0; j < 4; j++) {
         const o3 = 12 * k + 3 * j, o2 = 8 * k + 2 * j;
@@ -764,7 +767,7 @@ export class StaticBoards {
         pos[o3 + 1] = C.y + X.y * ex + Y.y * ey;
         pos[o3 + 2] = C.z + X.z * ex + Y.z * ey;
         uv[o2] = ex ? sl.u1 : sl.u0;
-        uv[o2 + 1] = ey ? sl.v1 : sl.v0;
+        uv[o2 + 1] = ey ? v1 : v0;
         nor[o3] = N.x;
         nor[o3 + 1] = N.y;
         nor[o3 + 2] = N.z;
@@ -775,8 +778,37 @@ export class StaticBoards {
         fs[o2 + 1] = shade;
       }
       k++;
+    };
+    items.forEach((it, i) => {
+      const sl = this.slots[i];
+      if (!sl) {
+        extra.push(it);
+        return;
+      }
+      planeOf(it, cam, B.cosP);
+      // (quanto falta para o lado de baixo chegar ao chão. O quadro no plano da parede, a estante, tem o lado de baixo torto
+      // e acaba no chão: fica inteiro)
+      const up = (it.anchor.z || 0) + FX_FLOOR - C.y;
+      if (!it.ground || up <= 0 || up >= Y.y || Math.abs(X.y) > 0.01) {
+        quad(it, sl, sl.v0, sl.v1);
+        return;
+      }
+      const cut = up / Y.y, v = sl.v0 + (sl.v1 - sl.v0) * cut;
+      M3.copy(Y);
+      C.addScaledVector(M3, cut);
+      Y.multiplyScalar(1 - cut);
+      quad(it, sl, v, sl.v1);
+      // (de baixo: do canto deitado até a linha do corte)
+      Y.copy(M3).multiplyScalar(cut).addScaledVector(D, -up / D.y);
+      C.sub(Y);
+      quad(it, sl, sl.v0, v);
     });
-    for (const name of ATLAS_ATTRS) g.attributes[name].needsUpdate = true;
+    for (const name of ATLAS_ATTRS) {
+      const a = g.attributes[name];
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, k * 4 * a.itemSize);
+      a.needsUpdate = true;
+    }
     g.setDrawRange(0, k * 6);
     // (o que não coube ou passou da conta: quadro comum)
     for (const it of extra) B.show(it);

@@ -156,6 +156,87 @@ describe('a malha dos quadros do efeito, na câmera do jogo', () => {
   });
 });
 
+// O caldeirão é pintado com a fogueira e as pedras em volta dela: as da frente ficam abaixo do pé dele na tela. O quadro em
+// pé, ali, passa por baixo do chão, e até 26/12 essas pedras apareciam cortadas (o chão guarda a profundidade).
+describe('o que a pintura tem abaixo do pé, no chão', () => {
+  const zoom = 0.7, cosP = Math.sqrt(0.75), fs = { x: 300, y: 240 };
+  const anchor = { x: 120, y: 80, z: 0 };
+  type Corner = { x: number; y: number; h: number; v: number };
+  /** Os cantos de cada pedaço da malha: o lugar na tela (px), a altura (cm) e a linha da pintura (0 = embaixo, 1 = em cima). */
+  const pieces = (spec: Record<string, unknown>): Corner[][] => {
+    const canvas = () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) });
+    const g = globalThis as { document?: unknown };
+    const had = g.document;
+    g.document = { createElement: canvas };
+    try {
+      const scene = new THREE.Scene();
+      const camera3 = new THREE.OrthographicCamera(-500, 500, 500, -500, 1, 5000);
+      camera3.position.set(0, 1000 * 0.5, 1000 * cosP);
+      camera3.lookAt(0, 0, 0);
+      camera3.updateMatrixWorld();
+      const boards = new Boards(scene);
+      boards.begin({ zoom, sinP: 0.5, p: () => fs }, camera3, 2);
+      const sb = new StaticBoards(scene, 4096, {});
+      sb.begin(boards, 'k');
+      const box = { x0: fs.x - 60, y0: fs.y - 80, x1: fs.x + 70, y1: fs.y + 40 };
+      sb.add({ key: 'caldeirao', anchor, box, paint: () => {}, ...spec } as Parameters<StaticBoards['add']>[0]);
+      const n = sb.end(), sl = sb.slots[0]!;
+      const P = sb.geometry.attributes.position.array, uv = sb.geometry.attributes.uv.array;
+      const foot = new THREE.Vector3(anchor.x, 0, anchor.y).project(camera3);
+      const out = Array.from({ length: n }, (_, k) => [0, 1, 2, 3].map((j) => {
+        const o = 12 * k + 3 * j, q = new THREE.Vector3(P[o], P[o + 1], P[o + 2]).project(camera3);
+        return { x: fs.x + (q.x - foot.x) * 500 * zoom, y: fs.y - (q.y - foot.y) * 500 * zoom, h: P[o + 1], v: (uv[8 * k + 2 * j + 1] - sl.v0) / (sl.v1 - sl.v0) };
+      }));
+      sb.dispose();
+      boards.dispose();
+      return out;
+    } finally {
+      g.document = had;
+    }
+  };
+
+  for (const push of [0, 22]) {
+    it(`fica deitado nele, sem a imagem sair do lugar (empurrão de ${push} cm)`, () => {
+      const whole = pieces({ push }), cut = pieces({ push, ground: true });
+      expect(whole.length).toBe(1);
+      expect(cut.length).toBe(2);
+      // num quadro só, o lado de baixo passa por baixo do chão
+      expect(whole[0][0].h).toBeLessThan(-20);
+      const [top, low] = cut;
+      for (const c of [...top, ...low]) expect(c.h).toBeGreaterThanOrEqual(FX_FLOOR - 1e-3);
+      for (const c of low) expect(c.h).toBeCloseTo(FX_FLOOR, 3);
+      // cada canto no mesmo ponto da tela, com a mesma linha da pintura: a caixa inteira, dividida numa linha só
+      const at = (c: Corner, x: number, y: number) => {
+        expect(c.x).toBeCloseTo(x, 2);
+        expect(c.y).toBeCloseTo(y, 2);
+        expect(c.v).toBeCloseTo((fs.y + 40 - y) / 120, 4);
+      };
+      const line = top[0].y;
+      expect(line).toBeGreaterThan(fs.y - 80);
+      expect(line).toBeLessThan(fs.y + 40);
+      at(low[0], fs.x - 60, fs.y + 40);
+      at(low[1], fs.x + 70, fs.y + 40);
+      at(low[2], fs.x - 60, line);
+      at(low[3], fs.x + 70, line);
+      at(top[0], fs.x - 60, line);
+      at(top[1], fs.x + 70, line);
+      at(top[2], fs.x - 60, fs.y - 80);
+      at(top[3], fs.x + 70, fs.y - 80);
+      // (a parte de cima continua em pé, no plano de antes)
+      expect(top[2].h).toBeCloseTo(whole[0][2].h, 3);
+    });
+  }
+
+  it('num pedaço só: o que não passa do chão, a camada em pé que não é do chão e a estante na parede', () => {
+    const above = { x0: fs.x - 60, y0: fs.y - 80, x1: fs.x + 70, y1: fs.y - 3 };
+    expect(pieces({ push: 22, ground: true, box: above }).length).toBe(1);
+    expect(pieces({ push: 22 }).length).toBe(1);
+    // (uma parede na diagonal: o lado de baixo do quadro dela sai torto, e a parte de baixo já acaba no chão)
+    const plane = { x: Math.SQRT1_2, y: Math.SQRT1_2, at: { x: anchor.x, y: anchor.y } };
+    expect(pieces({ push: 0, ground: true, plane }).length).toBe(1);
+  });
+});
+
 describe('quem vai para a tela dos objetos parados (atlasPick)', () => {
   // a quantas telas fora da tela cada um está (0 = na tela)
   const keys = ['menir', 'caldeirao', 'barril', 'oferenda'];
