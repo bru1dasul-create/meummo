@@ -7,13 +7,17 @@ export type Rgba = [number, number, number, number];
 export type Look = { base: string; shade?: string; light?: string };
 /** De que parte do desenho do 2.5D a peça é (a saia, o braço de lá, o tronco, a colher, a cabeça: 0, 1, 2...); -1: fora. */
 type Part = { group: number };
-type Owned = { owner: number; shaded: boolean; col: Rgba; a: number; path: number; ink?: number } & Part;
+type Owned = { owner: number; shaded: boolean; col: Rgba; a: number; path: number; ink: number } & Part;
+/**
+ * Uma peça gravada. `pts` (e `c`, `u`, `v`: o meio e os eixos da elipse e do anel) monta os pontos em objetos a cada
+ * leitura, para os testes; a malha lê direto das listas do quadro. Do braço, `pts` são as duas pontas (raios r0 e r1).
+ */
 export type CaptureItem =
   | ({ kind: 'vol'; id: number; pts: GamePoint[]; look: Look } & Part)
-  | ({ kind: 'limb'; id: number; a: GamePoint; b: GamePoint; r0: number; r1: number; look: Look } & Part)
-  | ({ kind: 'poly'; pts: GamePoint[] } & Owned)
-  | ({ kind: 'ell' | 'ring'; c: GamePoint; u: GamePoint; v: GamePoint; n: GamePoint; rot: number; ratio: number; w?: number } & Owned)
-  | ({ kind: 'line' | 'tube'; pts: GamePoint[]; w: number; inkLine: boolean } & Owned);
+  | ({ kind: 'limb'; id: number; pts: GamePoint[]; r0: number; r1: number; look: Look } & Part)
+  | ({ kind: 'poly'; id: number; pts: GamePoint[] } & Owned)
+  | ({ kind: 'ell' | 'ring'; id: number; c: GamePoint; u: GamePoint; v: GamePoint; pts: GamePoint[]; rot: number; ratio: number; w: number } & Owned)
+  | ({ kind: 'line' | 'tube'; id: number; pts: GamePoint[]; w: number; inkLine: boolean } & Owned);
 export type CaptureFrame = {
   items: CaptureItem[];
   /** Quantas vezes algo não bateu (0: a gravação entendeu o desenho inteiro). */
@@ -40,8 +44,11 @@ export type CaptureFrame = {
 export function parseColor(s: unknown): Rgba | null;
 /** Põe a gravação no desenho dos bichos do 2.5D (uma vez por PD). */
 export function installCapture(PD: unknown): void;
-/** Grava um quadro do desenho do bicho (sem mudar nada dele); `view`: de onde a câmera do jogo olha (sem ela, a cara). */
-export function captureCreature(PD: unknown, creature: unknown, view?: GamePoint | null): CaptureFrame;
+/**
+ * Grava um quadro do desenho do bicho (sem mudar nada dele); `view`: de onde a câmera do jogo olha (sem ela, a cara);
+ * `old`: um quadro que ninguém usa mais, para reaproveitar (ele passa a ser o novo; sem ele, um quadro novo).
+ */
+export function captureCreature(PD: unknown, creature: unknown, view?: GamePoint | null, old?: CaptureFrame | null): CaptureFrame;
 /** Roda `fn` com o lado do bicho (a mão da colher) escolhido pela câmera de sempre, como na gravação. */
 export function withRestSide<T>(PD: unknown, creature: unknown, fn: () => T): T;
 /** Quantas peças de cada tipo (os detalhes pintados num volume com `@`: 'ell@'). */
@@ -56,8 +63,10 @@ export class Bicho3D {
   /** Quantos cascos foram refeitos (o total) e no último quadro. */
   rebuilds: number;
   lastRebuilds: number;
-  /** Os volumes guardados entre os quadros. */
-  slots: { key: string; shapes: unknown[] }[];
+  /** Os volumes guardados entre os quadros (a cor de cada um, quantos pontos tem e as formas de casco). */
+  slots: { base: string | undefined; n: number; shapes: unknown[] }[];
+  /** O último quadro gravado, para quem grava reaproveitar no próximo (captureCreature, `old`). */
+  frame: CaptureFrame | null;
   /** Quantos pontos do último quadro foram puxados para a frente do quadro do caldeirão. */
   pulled: number;
   /** O quanto a malha avança no chão para o lado da câmera a partir do pé (cm), com o puxão do caldeirão. */

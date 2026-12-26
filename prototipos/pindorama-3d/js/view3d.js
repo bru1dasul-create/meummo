@@ -1501,7 +1501,6 @@ class View3D extends PD.View {
     return complete;
   }
 
-  /** O bicho vira 3D? (a Cuca, sem `?cuca=cartaz`, e só enquanto a gravação do desenho dela não deu erro) */
   /**
    * O desenho 2.5D de cada um; o do bicho 3D com a colher na mão da câmera de sempre (a mesma da malha: bicho3d.js,
    * withRestSide), também no que vai por cima (o contorno dos Olhos de Gavião) e nas sombras (no chão e no fogo). A
@@ -1512,6 +1511,7 @@ class View3D extends PD.View {
     return super._actorDrawable(a);
   }
 
+  /** O bicho vira 3D? (a Cuca, sem `?cuca=cartaz`, e só enquanto a gravação do desenho dela não deu erro) */
   _isBicho3d(a) {
     return !!this.bichos && !this.cucaCartaz && !!a && !!a.creature && BICHOS_3D.has(a.type) && !a.__bicho3dFail;
   }
@@ -1550,8 +1550,10 @@ class View3D extends PD.View {
       try {
         this.figMats.ink.uniforms.uW.value = inkW;
         // (o desenho gravado do ângulo da câmera do jogo: os detalhes que o 2.5D mostraria daqui; o que fica dentro da boca
-        // do caldeirão, por cima do quadro dele: a colher mexendo o caldo, como no 2.5D)
-        b.update(captureCreature(PD, c, this.cam.toCamera), inkW, this._cauldronPull(c));
+        // do caldeirão, por cima do quadro dele: a colher mexendo o caldo, como no 2.5D. O quadro gravado de antes é
+        // reaproveitado: ninguém mais olha para ele)
+        b.frame = captureCreature(PD, c, this.cam.toCamera, b.frame);
+        b.update(b.frame, inkW, this._cauldronPull(c));
         b.group.visible = true;
         any = true;
       } catch (error) {
