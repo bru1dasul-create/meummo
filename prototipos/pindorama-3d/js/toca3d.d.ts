@@ -6,6 +6,7 @@ export function rockThin(o: { x: number; y: number; h: number }, yaw: number, fw
 export const NEAR: number;
 export const BOARD_PUSH: Record<string, number>;
 export const BOARD_PUSH_DEFAULT: number;
+export const CAULDRON_RIM: number;
 export function grow(R: Rect, m: number, map: { w: number; h: number }): Rect;
 export function fineRect(map: { w: number; h: number; shapes?: unknown[] }, rect: Rect): Rect;
 export function propCenter(d: { x?: number; y?: number; x0?: number; y0?: number; x1?: number; y1?: number }): { x: number; y: number };

@@ -9,7 +9,7 @@ import type { Bicho3D } from '../prototipos/pindorama-3d/js/bicho3d.js';
 import { INK_MAX, paintMaterials } from '../prototipos/pindorama-3d/js/pintura3d.js';
 
 export type Vec = { x: number; y: number; z: number };
-export type Rig = { side: number; hf: Vec; s: Vec; sh: Vec[] };
+export type Rig = { side: number; hf: Vec; s: Vec; sh: Vec[]; handR: Vec; handL: Vec; chest: Vec; bowl: Vec };
 type Near = { hero: { x: number; y: number } } | null;
 export type Cuca = {
   pos: Vec;
@@ -150,7 +150,7 @@ export function fight(W: World, n: number, each: (c: Cuca, i: number) => void): 
   }
 }
 /** A boca do caldeirão dela, como o view3d a passa para a malha (Bicho3D.update, `pull`). */
-export const pullOf = (c: Cuca) => (c.cauldron ? { x: c.cauldron.x, y: c.cauldron.y, r: c.cauldron.r || 70, front: 49 } : null);
+export const pullOf = (c: Cuca) => (c.cauldron ? { x: c.cauldron.x, y: c.cauldron.y, r: c.cauldron.r || 70, rim: 92, front: 45 * Math.cos(30 * DEG) + 10 } : null);
 
 /** Os materiais de verdade da pintura (sem placa de vídeo, ninguém os compila). */
 export const mats = () => paintMaterials(new THREE.Vector3(-0.62, 0.74, 0.26).normalize());
@@ -214,13 +214,24 @@ export function viewAxes(view: Vec) {
 type Attr = { array: ArrayLike<number> & { slice: (a: number, b: number) => ArrayLike<number> } };
 /**
  * A malha que foi para a placa: o lugar (P) e a normal (N) de cada ponto, a base com a transparência (C0), a sombra com a
- * largura do contorno (C1), a luz com a marca de somar luz (C2) e os triângulos (I).
+ * largura do contorno (C1), a luz com a marca de somar luz (C2), o puxão da boca do caldeirão (T) e os triângulos (I).
  */
-export type Sent = Record<'P' | 'N' | 'C0' | 'C1' | 'C2' | 'I', ArrayLike<number>>;
+export type Sent = Record<'P' | 'N' | 'C0' | 'C1' | 'C2' | 'T' | 'I', ArrayLike<number>>;
 export function sent(b: Bicho3D): Sent {
   const g = b.mesh.geometry as unknown as { attributes: Record<string, Attr>; index: Attr };
   const cut = (k: string, w: number) => g.attributes[k].array.slice(0, b.verts * w);
-  return { P: cut('position', 3), N: cut('normal', 3), C0: cut('cBase', 4), C1: cut('cShade', 4), C2: cut('cLit', 4), I: g.index.array.slice(0, b.tris * 3) };
+  return { P: cut('position', 3), N: cut('normal', 3), C0: cut('cBase', 4), C1: cut('cShade', 4), C2: cut('cLit', 4), T: cut('aPull', 1), I: g.index.array.slice(0, b.tris * 3) };
+}
+
+/** Onde cada ponto fica depois do puxão da boca do caldeirão (o `aPull` da malha, pela linha de visão: pintura3d.js). */
+export function pulledTo(b: Bicho3D, view: Vec): { P: ArrayLike<number>; T: ArrayLike<number> } {
+  const m = sent(b), T = m.T, P = Float64Array.from(m.P);
+  for (let i = 0; i < b.verts; i++) {
+    P[i * 3] += view.x * T[i];
+    P[i * 3 + 1] += view.z * T[i];
+    P[i * 3 + 2] += view.y * T[i];
+  }
+  return { P, T };
 }
 
 // ---------------------------------------------------------------- a tela de pontos

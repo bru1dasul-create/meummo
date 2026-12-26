@@ -67,6 +67,8 @@ export const NEAR = 3000;
  */
 export const BOARD_PUSH = { caldeirao: 45, 'estante-potes': 10, barril: 22, caixote: 22, 'planta-cogumelo': 12 };
 export const BOARD_PUSH_DEFAULT = 15;
+/** A altura da borda do caldeirão (cm): a do desenho do 2.5D (`cauldronGeom`, sul.js). */
+export const CAULDRON_RIM = 92;
 /** O retângulo `R` com `m` cm de folga, dentro do mapa. */
 export function grow(R, m, map) {
   return { x0: Math.max(0, R.x0 - m), y0: Math.max(0, R.y0 - m), x1: Math.min(map.w, R.x1 + m), y1: Math.min(map.h, R.y1 + m) };

@@ -104,7 +104,7 @@ const NEEDS: Record<string, string[]> = {
   // os brilhos (flora.js): o do fogo sai (a luz do fogo é do 3D); os dos cogumelos e da poção ficam no escuro
   'prototipos/pindorama-25d/js/world/flora.js': ["color: '#ff9a3c', k: 0.55", 'PD.flora = { tree, small, glows }', "  small['planta-cogumelo'] = {"],
   // os objetos da Toca e de perto dela (sul.js, refugio.js, budega.js): pintados em quadros em pé
-  'prototipos/pindorama-25d/js/world/sul.js': ['  small.caldeirao = {', '    overlay(ctx, cam, d, z0, time) {', "  small['estante-potes'] = {", 'H.box(ctx, cam, ', '  small.menir = {', '  small.oferenda = {'],
+  'prototipos/pindorama-25d/js/world/sul.js': ['  small.caldeirao = {', 'const zr = z0 + 92;', '    overlay(ctx, cam, d, z0, time) {', "  small['estante-potes'] = {", 'H.box(ctx, cam, ', '  small.menir = {', '  small.oferenda = {'],
   'prototipos/pindorama-25d/js/world/refugio.js': ['  small.barril = {'],
   'prototipos/pindorama-25d/js/world/budega.js': ['  small.caixote = {'],
   // os bichos (creature.js): o quadro de cada um e as bolas do corpo (a sombra dele pelo fogo, sem as partes sem sombra)

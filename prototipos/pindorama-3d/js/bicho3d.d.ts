@@ -20,7 +20,7 @@ export class Bicho3D {
   frame: CaptureFrame | null;
   /** Quantos pontos do último quadro foram puxados para a frente do quadro do caldeirão. */
   pulled: number;
-  /** Quantas listas subiram para a placa de vídeo no último quadro (2 a 6: as cores e os triângulos só quando mudam). */
+  /** Quantas listas subiram para a placa de vídeo no último quadro (2 a 7: as cores, os triângulos e o puxão do caldeirão só quando mudam). */
   uploads: number;
   /** A transparência do bicho todo (1: opaco) e a escala do contorno (1: a do 2.5D no zoom 1). */
   fade: number;
@@ -30,9 +30,10 @@ export class Bicho3D {
   /** O lugar dela na ordem de desenho: a cor e, logo depois, o fundo. */
   setOrder(n: number): void;
   /**
-   * Monta a pose do quadro gravado; `pull`: a boca do caldeirão (o que fica dentro dela vai para a frente do quadro dele,
-   * só na profundidade e na mesma ordem).
+   * Monta a pose do quadro gravado; `pull`: a boca do caldeirão (a colher e o que fica dentro dela vão para a frente do
+   * quadro dele, só na profundidade e na mesma ordem: o atributo `aPull`, em cm). `rim`: a altura da borda; com o pé do
+   * bicho atrás do caldeirão, só o que passa dela para cima vai.
    */
-  update(frame: CaptureFrame, pull?: { x: number; y: number; r: number; front: number } | null): void;
+  update(frame: CaptureFrame, pull?: { x: number; y: number; r: number; front: number; rim?: number } | null): void;
   dispose(): void;
 }

@@ -70,6 +70,8 @@ export type CaptureFrame = {
   size: number;
   /** De onde a câmera que gravou olhava (unitário, para a câmera). */
   view: GamePoint | null;
+  /** A colher: a parte do desenho que é ela com a mão (-1: não tem) e o lugar da concha (cm, do jogo). */
+  tool: { group: number; x: number; y: number; z: number };
 };
 
 /** A `group` do que o 2.5D pinta por cima do bicho pronto. */

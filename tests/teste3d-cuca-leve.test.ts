@@ -190,12 +190,15 @@ describe('a malha da Cuca só refaz o que mudou', () => {
     const ups: number[] = [];
     const both = (c: Cuca, deg: number, at: string) => {
       old = captureCreature(W.PD, c, turnedView(W, deg), old);
+      const was = full.pulled;
       lazy.update(old, pullOf(c));
       forget(full);
       full.update(old, pullOf(c));
       expect(unlike(sent(lazy), sent(full)), at).toBe('');
-      expect(full.uploads).toBe(6);
-      ups.push(lazy.uploads);
+      // (o puxão da boca do caldeirão sobe à parte: só quando há, e uma vez quando acaba)
+      const pull = full.pulled || was ? 1 : 0;
+      expect(full.uploads).toBe(6 + pull);
+      ups.push(lazy.uploads - pull);
     };
     fight(W, 150, (c, i) => both(c, i * 2.3, `luta, quadro ${i}`));
     const fighting = ups.splice(0);

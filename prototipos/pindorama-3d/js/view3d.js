@@ -16,7 +16,7 @@ import { installYaw, nearestAngle, syncCamera } from './camera3d.js';
 import { LIGHT, MAX_GROUPS, MAX_SPHERES, darkTint, fireFall, fireFlicker } from './luz3d.js';
 import { AutoQuality, LEVEL_DPR, levelFromUrl } from './qualidade3d.js';
 import { creatureBalls, groupSphere, pickShadowGroups, rigBalls } from './bolas3d.js';
-import { BOARD_PUSH, DECAL, MAX_WINDOWS, NEAR, ORDER, WINDOW, bakeFireShadow, boardProps, buildToca, grow, pickWindows, rockThin } from './toca3d.js';
+import { BOARD_PUSH, CAULDRON_RIM, DECAL, MAX_WINDOWS, NEAR, ORDER, WINDOW, bakeFireShadow, boardProps, buildToca, grow, pickWindows, rockThin } from './toca3d.js';
 import { Boards, StaticBoards, atlasPick, fxParts, paintBounds } from './quadro3d.js';
 import { floorUploadSteps } from './chao3d.js';
 import { prepList, prepRun } from './preparo3d.js';
@@ -770,7 +770,8 @@ class View3D extends PD.View {
     const el = document.createElement('div');
     el.className = 'teste3d-selo';
     el.style.cssText =
-      'position:fixed;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:40;display:flex;' +
+      // (com ?fps, embaixo do medidor de quadros, que fica no mesmo lugar: engine.ts)
+      `position:fixed;top:calc(${this.showTiming ? 36 : 8}px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:40;display:flex;` +
       'gap:6px;align-items:center;padding:4px 6px 4px 10px;border-radius:999px;background:rgba(27,16,13,0.82);color:#f7ead2;' +
       'font:600 13px system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,0.35);user-select:none;-webkit-user-select:none;';
     const label = document.createElement('span');
@@ -1570,7 +1571,7 @@ class View3D extends PD.View {
   _cauldronPull(c) {
     const cd = c.cauldron;
     if (!cd || !Number.isFinite(cd.x) || !Number.isFinite(cd.y)) return null;
-    return { x: cd.x, y: cd.y, r: Number.isFinite(cd.r) ? cd.r : 70, front: (BOARD_PUSH.caldeirao || 0) * this.cam.cosP + 10 };
+    return { x: cd.x, y: cd.y, r: Number.isFinite(cd.r) ? cd.r : 70, rim: CAULDRON_RIM, front: (BOARD_PUSH.caldeirao || 0) * this.cam.cosP + 10 };
   }
 
   /** Os materiais dos bonecos e dos bichos 3D (para compilar e aquecer antes da porta). */

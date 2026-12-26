@@ -38,36 +38,36 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
   - `js/rocha3d.js`: a pedra 3D com a mesma forma e os mesmos tons da pedra do 2.5D.
   - `js/luz3d.js`: a luz do fogo e o escuro do 2.5D, os mesmos em todo material (e as sombras dos bonecos por bolas).
   - `js/quadro3d.js`: os quadros de pé pintados pelo 2.5D (a Cuca, os bichos) e as telas únicas: a dos objetos parados
-    (`StaticBoards`: estantes, barris, caixote, caldeirão e cogumelos em 2 chamadas; girando a câmera, a pintura é
-    reaproveitada por uns quadros: `hold`; quem entra nela é decidido em `atlasPick`: com a câmera nova, só os até meia
-    tela fora da tela; andando, quem já está fica, para não repintar na beirada; cada um pinta 1 ponto além do lugar
-    dele, para as emendas não deixarem linha) e a das
-    camadas que mudam todo quadro (`always`: o fogo, as bolhas, os brilhos e o efeito de subir de nível e de beber, atrás
-    e na frente do boneco). Cada camada sobe só a caixa do que pinta (`paintBounds`: a pintura roda numa tela de mentira
-    que anota onde pintaria). O efeito de nível vai em três (`fxParts`): a frente, o alto de trás e uma faixa de baixo
-    deitada a 2 cm do chão (`FX_FLOOR`: atrás do pé mesmo no meio do passo, e sem entrar no chão; um quadro pode ir
-    inclinado, com o empurrão `[embaixo, em cima]`).
+    (`StaticBoards`: estantes, barris, caixote, caldeirão e cogumelos em 2 chamadas; o que um deles tem abaixo do pé,
+    como as pedras da frente da fogueira, fica deitado no chão: `ground`; girando a câmera, a pintura é reaproveitada
+    por uns quadros: `hold`; quem entra nela é decidido em `atlasPick`: com a câmera nova, só os até meia tela fora da
+    tela; andando, quem já está fica, para não repintar na beirada; cada um pinta 1 ponto além do lugar dele, para as
+    emendas não deixarem linha) e a das camadas que mudam todo quadro (`always`: o fogo, as bolhas, os brilhos e o
+    efeito de subir de nível e de beber, atrás e na frente do boneco). Cada camada sobe só a caixa do que pinta
+    (`paintBounds`: a pintura roda numa tela de mentira que anota onde pintaria). O efeito de nível vai em três
+    (`fxParts`): a frente, o alto de trás e uma faixa de baixo deitada a 2 cm do chão (`FX_FLOOR`: atrás do pé mesmo no
+    meio do passo, e sem entrar no chão; um quadro pode ir inclinado, com o empurrão `[embaixo, em cima]`).
   - `js/bolas3d.js`: as bolas das sombras dos bonecos pelo fogo (as mesmas da sombra deles no 2.5D; quem ganha sombra
     quando o fogo não dá para todos: `pickShadowGroups`, o herói primeiro).
   - `js/qualidade3d.js`: os níveis (`?q3d=alta|media|baixa`) e a descida automática.
-- Etapa 3 (a Cuca em 3D, a prévia, 23/12):
-  - `js/bicho3d.js`: o desenho 2.5D da Cuca (`cuca.js`, sem mudar nada) gravado a cada quadro por uma câmera que guarda
-    o ponto 3D de cada ponto da tela (`captureCreature`), e a malha 3D montada dele (`Bicho3D`): cada volume vira casco
-    3D (ou elipsoide, se pequeno ou redondo), os braços tubos, a colher um tubo com contorno, os olhos e a boca adesivos
-    colados no volume pela linha de visão (o lugar na tela é o do 2.5D); tudo numa malha com os materiais do Birim
-    (2 chamadas). Os detalhes vêm do ângulo da câmera do jogo; a mão da colher, da câmera de sempre. A ordem das partes
-    (a saia, o braço de lá, o tronco, a colher, a cabeça) é a conta do 2.5D feita da câmera que grava: enquanto grava, o
-    `PD.creatures.byDepth` é trocado por ela (girada, a Cuca fica como a Cuca girada na câmera de sempre). Com a câmera
-    do outro lado da colher, o braço que o 2.5D pinta atrás do tronco fica do lado de cá (`nearPart` no quadro gravado):
-    ele cobre o que é das outras partes. A peça solta pintada por cima de outra (o caldo na concha) vai para a frente
-    dela, como na ordem da pintura, sem passar da frente de quem o 2.5D pinta depois dela nem da base dela (a base que
-    também é peça solta passa adiante o limite dela: a folha sobre a folha); o risco (o fiapo da franja, a garra) anda
-    ponto a ponto, e a placa e a elipse andam inteiras (ponto a ponto, o meio do triângulo atravessava quem fica na
-    frente: a boca virava uma placa por cima do focinho); o teto é a frente desenhada de quem está na frente (a do volume
-    redondo também, pela grade da tela). A mão (o volume pequeno na ponta do braço) vai do mesmo jeito, inteira, para a
-    frente do braço, que o casco dele a cobria; as garras, riscos sem ponto gravado, ficam na fundura da mão (o ponto
-    gravado mais perto, da mesma parte, depois do último volume). O que fica dentro da boca do caldeirão vai para uma
-    fatia fina na frente do quadro dele (só na profundidade, na mesma ordem). `?cuca=cartaz` volta à Cuca em quadro.
+- Etapa 3 (a Cuca em 3D, 23 a 26/12): o desenho 2.5D dela (`cuca.js`, sem mudar nada) é gravado a cada quadro e vira uma
+  malha 3D só.
+  - `js/gravacao3d.js`: a gravação (`captureCreature`). O desenho roda inteiro com uma câmera que guarda o ponto 3D de
+    cada ponto da tela e um canvas de mentira; cada coisa pintada vira uma peça (volume, braço, pelo, polígono, elipse,
+    risco, risco com contorno, brilho), com o volume dono dela, e `seq` guarda a ordem da pintura. Os detalhes vêm do
+    ângulo da câmera do jogo; a mão da colher, da câmera de sempre. A ordem das partes (a saia, o braço de lá, o tronco, a
+    colher, a cabeça) é a conta do 2.5D feita da câmera que grava: enquanto grava, o `PD.creatures.byDepth` é trocado por
+    ela. Com a câmera girada, `paintOrder` faz mais dois acertos: as notas da cantiga que passam atrás dela vão antes do
+    corpo, e, com a colher na mão do outro lado, os dois braços trocam de lugar.
+  - `js/bicho3d.js`: a malha (`Bicho3D`), montada na ordem da pintura, cada peça com o contorno dela antes. O volume vira
+    casco 3D (guardado e encaixado de novo enquanto a forma não muda; o pequeno e redondo, um elipsoide), o braço e a
+    colher viram tubos, e o detalhe vai até a casca do volume dele pela linha de visão (o lugar na tela é o do 2.5D; fora
+    do volume, para na beirada, onde o 2.5D recorta). O que fica dentro da boca do caldeirão vai para uma fatia fina na
+    frente do quadro dele (`pullInside`: só na profundidade, na mesma ordem).
+  - `js/pintura3d.js`: os dois materiais da malha (um programa só). A passada da cor confere a fundura com o resto do mundo
+    e não escreve a dela: dentro da Cuca, quem o 2.5D pinta depois fica por cima. Logo depois, a passada do fundo escreve
+    a fundura de verdade, para o que é desenhado depois dela. O contorno é uma cópia da peça, alargada na tela.
+  - `?cuca=cartaz` volta à Cuca em quadro (para comparar). Se a gravação der erro, aquela Cuca volta sozinha para o quadro.
 - Ligar a regra literal do escuro do 2.5D: `?escuro=igual`. Os números do 3D no jogo: `PD.view.stats3d()` (chamadas,
   triângulos, programas, memória das texturas, nível, tempos).
 - O preparo: na caverna, os desenhos compilam sem travar; com o herói a 15 m da Toca, o resto é feito em pedaços de até
@@ -102,6 +102,12 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
   Birim pelo zoom e a montagem aos poucos, que sempre termina), `teste3d-chao` (a matriz que desfaz a do chão do 2.5D:
   com a câmera de hoje copiada, falha; com o `iso.js` de verdade, só avisa; e a marca do 1º bloco de cada pedaço) e
   `teste3d-preparo` (a ordem da lista e a regra de cada quadro do preparo, com um relógio de mentira).
+- Etapa 3: `tests/teste3d-cuca-igual.test.ts` (**a prova**: o 2.5D e a malha pintados numa tela de pontos e comparados ponto
+  a ponto, em todas as poses, de todos os lados, girada e na luta inteira), `teste3d-cuca-gravacao` (a gravação entende o
+  desenho inteiro, a ordem da pintura, os braços e as notas com a câmera girada, nada da Cuca nem do 2.5D muda),
+  `teste3d-cuca` (a malha: os cascos, os detalhes na casca, o contorno, o caldeirão, a chefe, o clarão, o sumir) e
+  `teste3d-cuca-leve` (o desempenho: nada vaza de um quadro para o outro e um quadro cria pouca memória). As ferramentas
+  dos quatro ficam em `teste3d-cuca-helpers.ts`.
 - Se o mapa da Toca ou um desenho do 2.5D que o 3D usa mudar, os testes que dependem dele ficam "pulados" com o aviso
   "PEDIDO PARA [arte]": o check das outras frentes continua passando, e a [arte] acerta o 3D depois. As regras da
   própria [arte] não ficam puladas (pedras inventadas no abaixar; o alcance num mapa de mentira do tamanho do da

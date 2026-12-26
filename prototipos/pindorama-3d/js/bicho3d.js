@@ -35,6 +35,8 @@ const GRID = 8;
  */
 const PULL_SPREAD = 12;
 const PULL_MIN_SCALE = 0.15;
+/** Logo acima da borda do caldeirão, a passagem de escondido para à vista (cm); e o fundo onde a concha ainda aparece. */
+const RIM_SOFT = 8, DIP = 40;
 
 // ---------------------------------------------------------------- cores
 /** `top` com a transparência `alpha` por cima de `under` (opaca), como o canvas pinta (em sRGB). */
@@ -406,47 +408,58 @@ function fitShape(sh) {
   return Math.sqrt(e2);
 }
 
+/** De 0 a 1, com a chegada e a saída macias. */
+const ease = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 /**
- * A boca do caldeirão (Bicho3D.update, `pull`): os pontos dentro dela (e um pouco além da borda, diminuindo) que estão
- * atrás do quadro dele vão pela linha de visão (`view`: unitário, para a câmera; coordenadas do jogo) até ficar na frente.
- * `P` em coordenadas do three. Devolve quantos pontos mudaram.
+ * A boca do caldeirão (Bicho3D.update, `pull`): quanto cada ponto anda para a câmera, pela linha de visão, até ficar na
+ * frente do quadro em pé dele (em `T`, cm). Devolve quantos andam. Quem anda:
+ * - a colher inteira, com a mão e o antebraço, quando a concha está dentro da boca. O cabo só tem pontos nas pontas:
+ *   puxar a de dentro e não a de fora escondia o meio dele (a revisão de 26/12, com a câmera do outro lado);
+ * - o que está dentro da boca (e um pouco além da borda, diminuindo). Com o pé dela na frente do meio do caldeirão, tudo,
+ *   como na ordem de pintura do 2.5D; atrás dele, só o que passa bem da borda para cima (a cabeça da Cuca caída boiava no
+ *   caldo; e, com a passagem abaixo da borda, sobravam dela umas pontas de cabelo, como sujeira na panela).
+ * `P` em coordenadas do three, já no tamanho dela (`s`, em volta do pé); `tool`: os trechos de `P` que são a colher.
  */
-function pullInside(P, nv, pull, view) {
-  const hl = hyp2(view.x, view.y);
+function pullInside(P, nv, T, pull, frame, s, tool) {
+  const view = frame.view, foot = frame.foot, hl = hyp2(view.x, view.y);
   if (!(hl > 0.05) || !(pull.r > 0)) return 0;
   const nx = view.x / hl, ny = view.y / hl;
-  const r0 = pull.r - 5, r1 = pull.r + 15, F = pull.front;
-  // o mais fundo de dentro da boca
+  const r0 = pull.r - 5, r1 = pull.r + 15, F = pull.front, rim = Number.isFinite(pull.rim) ? pull.rim : -1e9;
+  const lead = ease(((foot.x - pull.x) * nx + (foot.y - pull.y) * ny + 10) / 20);
+  const bowl = frame.tool, at = (v, o) => o + (v - o) * s;
+  const dipped = tool.length > 0 && at(bowl.z, foot.z) > rim - DIP && hyp2(at(bowl.x, foot.x) - pull.x, at(bowl.y, foot.y) - pull.y) < r0;
+  // o peso de cada um (0 a 1) e, dos que vão de vez, o mais fundo
   let lo = Infinity;
-  for (let i = 0; i < nv * 3; i += 3) {
+  for (let i = 0, k = 0, t = 0; i < nv; i++, k += 3) {
+    while (t < tool.length && i >= tool[t + 1]) t += 2;
     // (three: x = x do jogo, z = y do jogo, y = altura)
-    const dx = P[i] - pull.x, dy = P[i + 2] - pull.y;
-    if (dx * dx + dy * dy >= r0 * r0) continue;
+    const dx = P[k] - pull.x, dy = P[k + 2] - pull.y;
+    let w = 0;
+    if (dipped && t < tool.length && i >= tool[t]) w = 1;
+    else {
+      const d = hyp2(dx, dy);
+      if (d < r1) w = ease(1 - (d - r0) / (r1 - r0));
+      if (w > 0 && lead < 1) w *= Math.max(lead, ease((P[k + 1] - rim) / RIM_SOFT));
+    }
+    T[i] = w;
+    if (w < 0.999) continue;
     const adv = dx * nx + dy * ny;
     if (adv < lo) lo = adv;
   }
   if (!(lo < F)) return 0;
   // o que está atrás da frente F vai para uma fatia logo na frente dela, apertado e na mesma ordem (o de trás continua
   // atrás); o que já estava na frente anda a espessura da fatia. A revisão de 23/12 achou tudo achatado no mesmo plano F:
-  // o focinho, o queixo, a mão e a colher brigando na profundidade, piscando enquanto ela mexe. Empurrar tudo pelo que
-  // falta ao mais fundo traria as costas dela para a frente do próprio corpo
+  // o focinho, o queixo, a mão e a colher brigando na profundidade, piscando enquanto ela mexe
   const range = F - lo;
   const c = Math.min(1, Math.max(PULL_MIN_SCALE, PULL_SPREAD / range));
   let n = 0;
-  for (let i = 0; i < nv * 3; i += 3) {
-    const dx = P[i] - pull.x, dy = P[i + 2] - pull.y;
-    const d = hyp2(dx, dy);
-    if (d >= r1) continue;
-    const adv = dx * nx + dy * ny;
+  for (let i = 0, k = 0; i < nv; i++, k += 3) {
+    if (!(T[i] > 0)) continue;
+    const adv = (P[k] - pull.x) * nx + (P[k + 2] - pull.y) * ny;
     const goal = adv < F ? F + c * (adv - lo) : adv + c * range;
-    const k = d <= r0 ? 1 : 1 - (d - r0) / (r1 - r0);
-    const w = k * k * (3 - 2 * k);
-    const t = ((goal - adv) * w) / hl;
-    if (!(t > 0)) continue;
-    P[i] += view.x * t;
-    P[i + 1] += view.z * t;
-    P[i + 2] += view.y * t;
-    n++;
+    const t = ((goal - adv) * T[i]) / hl;
+    T[i] = t > 0 ? t : 0;
+    if (t > 0) n++;
   }
   return n;
 }
@@ -823,6 +836,8 @@ export class Bicho3D {
     this._pool = [];
     this._pieces = 0;
     this._slotOf = [];
+    /** Os pontos da colher com a mão: [do, até, do, até...]. */
+    this._tool = [];
     /** O tamanho dela (a chefe maior). */
     this._size = 1;
     const empty = new THREE.BufferGeometry();
@@ -849,10 +864,10 @@ export class Bicho3D {
   }
 
   /**
-   * `pull` (opcional): a boca do caldeirão { x, y, r (cm, do jogo), front (cm: até onde, a partir do meio dele para o
-   * lado da câmera, vai o quadro em pé do caldeirão) }. O que do bicho fica dentro da boca e atrás do quadro (a colher no
-   * caldo, a mão por cima) é puxado pela linha de visão até a frente do quadro: só a profundidade muda (a câmera é
-   * ortográfica, o desenho não sai do lugar). Assim fica por cima do caldeirão, como no 2.5D.
+   * `pull` (opcional): a boca do caldeirão { x, y, r (cm, do jogo), rim (a altura da borda), front (cm: até onde, a partir
+   * do meio dele para o lado da câmera, vai o quadro em pé do caldeirão) }. O que do bicho fica na boca e atrás do quadro
+   * (a colher no caldo, a cabeça por cima) é puxado pela linha de visão até a frente do quadro (pullInside): só a
+   * profundidade muda (a câmera é ortográfica, o desenho não sai do lugar). Assim fica por cima do caldeirão, como no 2.5D.
    */
   update(frame, pull = null) {
     this.frameN++;
@@ -865,8 +880,10 @@ export class Bicho3D {
     while (owners.length < n) owners.push(null);
     for (let k = 0; k < n; k++) owners[k] = null;
     this._matchSlots(items);
+    const tool = this._tool, hand = pull ? frame.tool.group : -1;
+    tool.length = 0;
     for (let i = 0; i < frame.nseq; i++) {
-      const it = items[frame.seq[i]];
+      const it = items[frame.seq[i]], v0 = out.n;
       switch (it.kind) {
         case 'vol':
           this._volume(it, this._piece(it));
@@ -890,6 +907,11 @@ export class Bicho3D {
           else if (it.kind === 'poly') this._poly(it, o);
           else this._line(it, o);
         }
+      }
+      if (hand >= 0 && it.group === hand) {
+        // (as peças dela vêm juntas: um trecho só)
+        if (tool.length && tool[tool.length - 1] === v0) tool[tool.length - 1] = out.n;
+        else tool.push(v0, out.n);
       }
     }
     this.lastRebuilds = this.rebuilds - before;
@@ -1868,7 +1890,15 @@ export class Bicho3D {
         P[i + 2] = fz + (O[i + 2] - fz) * s;
       }
     }
-    this.pulled = pull ? pullInside(P, nv, pull, frame.view) : 0;
+    // (o puxão da boca do caldeirão só sobe para a placa quando há; quando acaba, os zeros sobem uma vez, na lista toda)
+    const A = geo.attributes.aPull, was = this.pulled;
+    this.pulled = pull ? pullInside(P, nv, A.array, pull, frame, s, this._tool) : 0;
+    this.uploads = 2;
+    if (this.pulled || was) {
+      if (!this.pulled) A.array.fill(0);
+      mark(A, this.pulled ? nv : this.capV);
+      this.uploads++;
+    }
     // o que o 2.5D pinta abaixo do chão (a concha caída) sobe até ele pela linha de visão: o lugar na tela não muda. O
     // contorno sobe mais: ele alarga para baixo na tela, onde o chão está mais perto da câmera
     if (VW[1] > 0.1) {
@@ -1885,7 +1915,6 @@ export class Bicho3D {
     geo.attributes.normal.array.set(out.N.subarray(0, nv * 3));
     mark(geo.attributes.position, nv * 3);
     mark(geo.attributes.normal, nv * 3);
-    this.uploads = 2;
     if (!out.colorsOld || nv !== this.verts) {
       send(geo.attributes.cBase, out.C0, nv * 4);
       send(geo.attributes.cShade, out.C1, nv * 4);
@@ -1909,6 +1938,7 @@ export class Bicho3D {
     geo.setAttribute('position', dyn(new THREE.BufferAttribute(new Float32Array(capV * 3), 3)));
     geo.setAttribute('normal', dyn(new THREE.BufferAttribute(new Float32Array(capV * 3), 3)));
     for (const k of ['cBase', 'cShade', 'cLit']) geo.setAttribute(k, dyn(new THREE.BufferAttribute(new Uint8Array(capV * 4), 4, true)));
+    geo.setAttribute('aPull', dyn(new THREE.BufferAttribute(new Float32Array(capV), 1)));
     geo.setIndex(dyn(new THREE.BufferAttribute(capV <= 65535 ? new Uint16Array(capI) : new Uint32Array(capI), 1)));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
     this.mesh.geometry = geo;

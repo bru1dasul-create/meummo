@@ -213,6 +213,8 @@ class Frame {
     this.foot = { x: 0, y: 0, z: 0 };
     this.size = 1;
     this.view = null;
+    /** A colher: a parte do desenho que é ela com a mão (`group`; -1: não tem) e o lugar da concha (cm, do jogo). */
+    this.tool = { group: -1, x: 0, y: 0, z: 0 };
   }
   /** Mais uma peça, no fim da lista (com os campos de uma nova). */
   add(kind, at, np) {
@@ -397,18 +399,27 @@ function faceDir(R, c) {
 }
 
 /**
- * A ordem das partes pela câmera que grava: a conta do `byDepth` do creature.js ((x + y)·K + z·0,15 + bias, a fundura do
- * ponto de cada parte vista da câmera de sempre), com o (x + y) trocado pela mesma direção vista desta câmera. Na câmera
- * de sempre dá o mesmo; girada, dá a ordem que o 2.5D usaria se desenhasse daqui (a de ver o bicho girado na câmera de
- * sempre). null se a câmera não serve (aí fica a do 2.5D).
+ * A fundura de um ponto na ordem das partes, vista da câmera que grava (`V`): a conta do `byDepth` do creature.js
+ * ((x + y)·K + z·0,15, a da câmera de sempre), com o (x + y) trocado pela mesma direção vista desta câmera. null se a
+ * câmera não serve.
  */
-function orderFrom(PD, cam, groups, V) {
+function depthFrom(PD, cam, V) {
   const K = PD.ISO_K * cam.cosP;
   const h = V ? hyp3(V.x, V.y, 0) : 0;
-  if (!Number.isFinite(K) || !(h > 1e-6) || !Array.isArray(groups)) return null;
+  if (!Number.isFinite(K) || !(h > 1e-6)) return null;
   const ux = (V.x / h) * Math.SQRT2, uy = (V.y / h) * Math.SQRT2;
-  const depth = (p) => (p.x * ux + p.y * uy) * K + p.z * 0.15;
-  const sorted = groups.filter((g) => g.balls.length || g.paint).map((g) => ({ g, d: depth(g.ref || g.balls[0].c) + (g.bias || 0) }));
+  return (p) => (p.x * ux + p.y * uy) * K + p.z * 0.15;
+}
+/** A fundura de uma parte do desenho: a do ponto dela, com a folga que o 2.5D dá (`bias`). */
+const partDepth = (g, depth) => depth(g.ref || g.balls[0].c) + (g.bias || 0);
+/**
+ * A ordem das partes pela câmera que grava: na de sempre dá a mesma do `byDepth`; girada, a que o 2.5D usaria se
+ * desenhasse daqui (a de ver o bicho girado na câmera de sempre). null se a câmera não serve (aí fica a do 2.5D).
+ */
+function orderFrom(PD, cam, groups, V) {
+  const depth = depthFrom(PD, cam, V);
+  if (!depth || !Array.isArray(groups)) return null;
+  const sorted = groups.filter((g) => g.balls.length || g.paint).map((g) => ({ g, d: partDepth(g, depth) }));
   sorted.sort((a, b) => a.d - b.d);
   return sorted.map((e) => e.g);
 }
@@ -1204,11 +1215,11 @@ const NOTE_FAR = 0.55;
  * A ordem da pintura (`frame.seq`): a do 2.5D, com dois acertos que só a câmera girada pede.
  * As notas da cantiga, que rodam em volta dela (o que tem brilho em volta, do que ele pinta por cima do bicho pronto): as
  * que passam atrás vão antes do corpo. Elas são mais apagadas, e ele conta com a câmera de sempre: aqui, com a que gravou.
- * A colher na mão do outro lado (`near`: o ombro do braço que ficou do lado de cá; `far`: o do braço da colher): os dois
- * braços trocam de lugar na ordem. O de cá sai de baixo do xale e o resto dele (o antebraço, a mão) vai por cima do
- * tronco; o de lá vai para trás do vestido.
+ * A colher na mão do outro lado (`arms`, armsOf): os dois braços trocam de lugar na ordem. O de cá sai de baixo do xale,
+ * e o resto dele (o antebraço, a mão) vai para o lugar que a fundura da mão pede, como o 2.5D faz com o da colher: por
+ * cima do tronco ou, com a mão nas costas de quem está de frente, atrás dele. O de lá vai para trás do vestido.
  */
-function paintOrder(frame, near, far) {
+function paintOrder(frame, arms) {
   const items = frame.items, n = items.length;
   frame.seq = room(frame.seq, n);
   const seq = frame.seq;
@@ -1236,22 +1247,30 @@ function paintOrder(frame, near, far) {
     }
   }
   for (const k of back) seq[m++] = k;
-  const up = near ? items.findIndex((it) => limbAt(it, near)) : -1;
-  const low = near ? items.findIndex((it) => limbAt(it, far)) : -1;
+  const up = arms ? items.findIndex((it) => limbAt(it, arms.near)) : -1;
+  const low = arms ? items.findIndex((it) => limbAt(it, arms.far)) : -1;
   if (up < 0 || low < 0 || items[up].group === items[low].group) {
     for (let k = 0; k < n; k++) if (items[k].group !== AFTER || h <= 0.05) seq[m++] = k;
   } else {
     const gn = items[up].group, gt = items[low].group;
-    for (let k = 0, g = null; k <= n; k++) {
-      const it = k < n ? items[k] : null, was = g;
-      g = it ? it.group : null;
-      // (acabou o tronco: o resto do braço de cá por cima dele)
-      if (was === gt && g !== gt) for (let j = 0; j < n; j++) if (items[j].group === gn && j !== up) seq[m++] = j;
-      if (!it || g === gn || g === AFTER) continue;
-      // (começou o tronco: o braço de lá antes do vestido; e no lugar dele, o de cá)
-      if (g === gt && was !== gt) seq[m++] = low;
+    let placed = false;
+    const rest = () => {
+      placed = true;
+      for (let j = 0; j < n; j++) if (items[j].group === gn && j !== up) seq[m++] = j;
+    };
+    for (let k = 0, g = null; k < n; k++) {
+      const was = g;
+      g = items[k].group;
+      if (g === gn || (g === AFTER && h > 0.05)) continue;
+      if (g !== was) {
+        // (começou uma parte que está mais para cá do que a mão: o antebraço e ela vão antes)
+        if (!placed && arms.depths[g] > arms.hand) rest();
+        // (começou o tronco: o braço de lá antes do vestido; e no lugar dele, o de cá)
+        if (g === gt) seq[m++] = low;
+      }
       seq[m++] = k === low ? up : k;
     }
+    if (!placed) rest();
   }
   for (const k of front) seq[m++] = k;
   frame.nseq = m;
@@ -1289,8 +1308,8 @@ export function captureCreature(PD, c, view = null, old = null) {
   CAP.group = -1;
   aim(cam, cam.__rest);
   // (a mão da colher é a que a câmera de sempre escolhe; com a câmera girada para o outro lado, o 2.5D poria a colher
-  // na outra mão, e o braço que ele pinta atrás do tronco — o de lá — fica do lado de cá: `backRef`, o ombro dele)
-  let otherHand = false, backRef = null, farRef = null;
+  // na outra mão, e o braço que ele pinta atrás do tronco — o de lá — fica do lado de cá: `paintOrder`)
+  let rig = null, otherHand = false;
   if (typeof ownRig === 'function') {
     c._rig = function (cm) {
       if (cm !== cam) return ownRig.call(this, cm);
@@ -1302,9 +1321,8 @@ export function captureCreature(PD, c, view = null, old = null) {
         cam.__rig(false);
       }
       aim(cam, viewDir(view) || faceDir(R, this));
+      rig = R;
       otherHand = sideFlipped(R, CAP.V);
-      backRef = R && Array.isArray(R.sh) ? R.sh[1] : null;
-      farRef = R && Array.isArray(R.sh) ? R.sh[0] : null;
       return R;
     };
   }
@@ -1396,8 +1414,26 @@ export function captureCreature(PD, c, view = null, old = null) {
   frame.foot.z = c.groundZ || 0;
   frame.size = Number.isFinite(c.size) && c.size > 0 ? c.size : 1;
   frame.view = CAP.V;
-  paintOrder(frame, otherHand ? backRef : null, farRef);
+  paintOrder(frame, otherHand ? armsOf(PD, cam, groups, rig) : null);
+  // (a colher: a parte que o 2.5D ordena pela mão dela, e onde está a concha. Outro bicho não tem: -1)
+  const tool = frame.tool, bowl = rig && rig.bowl;
+  tool.group = bowl && groups ? groups.findIndex((g) => g && g.ref === rig.handL) : -1;
+  if (tool.group >= 0) {
+    tool.x = bowl.x;
+    tool.y = bowl.y;
+    tool.z = bowl.z;
+  }
   return frame;
+}
+
+/**
+ * Os braços, com a colher na mão do outro lado (paintOrder): o ombro do que ficou do lado de cá (`near`) e o do braço da
+ * colher (`far`), a fundura da mão de cá, com a mesma folga que o 2.5D dá à da colher (9 cm, `parts`), e a de cada parte.
+ */
+function armsOf(PD, cam, groups, R) {
+  const depth = depthFrom(PD, cam, CAP.V);
+  if (!depth || !groups || !Array.isArray(R.sh) || !R.handR) return null;
+  return { near: R.sh[1], far: R.sh[0], hand: depth(R.handR) + 9, depths: groups.map((g) => partDepth(g, depth)) };
 }
 
 /**

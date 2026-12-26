@@ -9,8 +9,8 @@ import { Bicho3D } from '../prototipos/pindorama-3d/js/bicho3d.js';
 import { AFTER, captureCreature } from '../prototipos/pindorama-3d/js/gravacao3d.js';
 import type { CaptureFrame, CaptureItem } from '../prototipos/pindorama-3d/js/gravacao3d.js';
 import { INK_MAX, paintMaterials } from '../prototipos/pindorama-3d/js/pintura3d.js';
-import { DEG, EYE, HERO_FAR, MORE, POSES, fight, hit, loadPD, mats, near, pullOf, sent, step, turnedView, viewAxes } from './teste3d-cuca-helpers';
-import type { Cuca, Sent, Vec } from './teste3d-cuca-helpers';
+import { DEG, EYE, HERO_FAR, MORE, POSES, fight, hit, loadPD, mats, near, pullOf, pulledTo, sent, step, turnedView, viewAxes } from './teste3d-cuca-helpers';
+import type { Cuca, Sent, Vec, World } from './teste3d-cuca-helpers';
 
 type Creature = InstanceType<typeof Bicho3D>;
 type Owner = { vS: number; vE: number; iS: number; iE: number; ell: unknown; c0: ArrayLike<number>; planes: Float32Array };
@@ -468,50 +468,60 @@ describe('os cascos da Cuca', () => {
 });
 
 describe('a Cuca no mundo', () => {
-  it('mexendo o caldo, a colher dentro da boca do caldeirão vai para a frente do quadro dele, sem sair do lugar na tela', () => {
-    const W = loadPD();
-    const view = turnedView(W, 0), { scr } = viewAxes(view), hl = Math.hypot(view.x, view.y);
-    for (const yaw of [20, 110, 200, 290]) {
-      const c = W.create(yaw * DEG);
-      POSES.mexendo(c);
-      const cd = c.cauldron!, fr = captureCreature(W.PD, c, view);
-      const front = 45 * Math.cos(30 * DEG) + 10;
-      const plain = meshOf(fr), pulled = meshOf(fr, { x: cd.x, y: cd.y, r: cd.r, front });
-      const A = sent(plain).P, B = sent(pulled).P;
-      expect(pulled.verts).toBe(plain.verts);
-      let moved = 0;
-      for (let i = 0; i < plain.verts; i++) {
-        const a = [A[i * 3], A[i * 3 + 1], A[i * 3 + 2]], q = [B[i * 3], B[i * 3 + 1], B[i * 3 + 2]];
-        if (Math.hypot(q[0] - a[0], q[1] - a[1], q[2] - a[2]) < 1e-6) continue;
-        moved++;
-        // o mesmo lugar na tela (só a profundidade mudou)
-        const s0 = scr(a[0], a[1], a[2]), s1 = scr(q[0], q[1], q[2]);
-        expect(Math.hypot(s1[0] - s0[0], s1[1] - s0[1])).toBeLessThan(1e-3);
-        // o que estava dentro da boca (longe da borda) fica na frente do quadro do caldeirão
-        if (Math.hypot(a[0] - cd.x, a[2] - cd.y) < cd.r - 5) expect(((q[0] - cd.x) * view.x + (q[2] - cd.y) * view.y) / hl).toBeGreaterThan(front - 1e-3);
-      }
-      // (a colher está lá dentro: algo sempre muda)
-      expect(moved, `${yaw}°`).toBeGreaterThan(10);
-      // (a conta dela, a menos de um ponto ou outro na beirada, que anda menos que um arredondamento)
-      expect(Math.abs(pulled.pulled - moved)).toBeLessThan(8);
-      expect(plain.pulled).toBe(0);
-    }
-  });
+  /** A Cuca virada para `yaw`°, com o caldeirão na frente dela, vista da câmera girada `deg`°: a malha sem e com o puxão. */
+  function atPot(W: World, yaw: number, deg: number, pose: (c: Cuca) => void) {
+    const c = W.create(yaw * DEG), view = turnedView(W, deg), hl = Math.hypot(view.x, view.y);
+    pose(c);
+    if (!c.cauldron) c.setCauldron({ x: c.pos.x + Math.cos(c.yaw) * 114, y: c.pos.y + Math.sin(c.yaw) * 114, r: 70 });
+    const cd = c.cauldron!, pull = pullOf(c)!, fr = captureCreature(W.PD, c, view);
+    const plain = meshOf(fr), pulled = meshOf(fr, pull), A = sent(plain).P, { P: B, T } = pulledTo(pulled, view);
+    const tool = inside(pulled)._tool as number[];
+    return {
+      view, pull, plain, pulled, A, B, T,
+      n: plain.verts,
+      /** Longe do meio do caldeirão (cm, no chão), a altura, o quanto está do lado da câmera (sem e com o puxão) e se é a colher. */
+      far: (i: number) => Math.hypot(A[i * 3] - cd.x, A[i * 3 + 2] - cd.y),
+      high: (i: number) => A[i * 3 + 1],
+      adv: (P: ArrayLike<number>, i: number) => ((P[i * 3] - cd.x) * view.x + (P[i * 3 + 2] - cd.y) * view.y) / hl,
+      ladle: (i: number) => tool.some((_, k) => k % 2 === 0 && i >= tool[k] && i < tool[k + 1]),
+    };
+  }
 
-  it('dentro da boca do caldeirão, quem estava na frente continua na frente (nada achatado num plano só)', () => {
+  it('mexendo o caldo, a colher inteira vai para a frente do quadro do caldeirão, de qualquer lado, sem sair do lugar na tela', () => {
+    const W = loadPD();
+    for (const deg of [0, 90, 180, 270]) {
+      for (const yaw of [20, 110, 200, 290]) {
+        const M = atPot(W, yaw, deg, POSES.mexendo), { scr } = viewAxes(M.view), where = `${yaw}°, câmera ${deg}°`;
+        // (a malha fica no lugar, e com ela a luz de cada ponto: só a profundidade anda, no desenho)
+        expect(M.pulled.verts).toBe(M.plain.verts);
+        expect(sent(M.pulled).P, where).toEqual(M.A);
+        let moved = 0, ladle = 0, off = 0, behind = 0;
+        for (let i = 0; i < M.n; i++) {
+          if (M.T[i] > 0) {
+            moved++;
+            const s0 = scr(M.A[i * 3], M.A[i * 3 + 1], M.A[i * 3 + 2]), s1 = scr(M.B[i * 3], M.B[i * 3 + 1], M.B[i * 3 + 2]);
+            if (Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) > 1e-3) off++;
+          }
+          // a colher com a mão (o cabo só tem pontos nas pontas: uma para trás e ele some no meio) e o que passa da borda (92)
+          if (M.ladle(i)) ladle++;
+          if ((M.ladle(i) || (M.far(i) < 65 && M.high(i) >= 100)) && M.adv(M.B, i) < M.pull.front - 1e-3) behind++;
+        }
+        expect(off, where).toBe(0);
+        expect(behind, where).toBe(0);
+        expect(ladle, where).toBeGreaterThan(100);
+        expect(M.pulled.pulled, where).toBe(moved);
+        expect(moved, where).toBeGreaterThan(100);
+        expect(M.plain.pulled).toBe(0);
+      }
+    }
+  }, 30000);
+
+  it('na frente do quadro do caldeirão, quem estava na frente continua na frente (nada achatado num plano só)', () => {
     const W = loadPD();
     // (de frente para a câmera e de costas, com a câmera do outro lado: o focinho e a mão em cima do caldeirão)
     for (const [yaw, deg] of [[20, 0], [200, 180]]) {
-      const c = W.create(yaw * DEG), view = turnedView(W, deg);
-      POSES.mexendo(c);
-      const cd = c.cauldron!, fr = captureCreature(W.PD, c, view);
-      const A = sent(meshOf(fr)).P, B = sent(meshOf(fr, { x: cd.x, y: cd.y, r: cd.r, front: 45 * Math.cos(30 * DEG) + 10 })).P;
-      const hl = Math.hypot(view.x, view.y), nx = view.x / hl, ny = view.y / hl;
-      const pairs: [number, number][] = [];
-      for (let i = 0; i < A.length; i += 3) {
-        const dx = A[i] - cd.x, dy = A[i + 2] - cd.y;
-        if (Math.hypot(dx, dy) < cd.r - 5) pairs.push([dx * nx + dy * ny, (B[i] - cd.x) * nx + (B[i + 2] - cd.y) * ny]);
-      }
+      const M = atPot(W, yaw, deg, POSES.mexendo), pairs: [number, number][] = [];
+      for (let i = 0; i < M.n; i++) if (M.ladle(i) || (M.far(i) < 65 && M.high(i) >= 100)) pairs.push([M.adv(M.A, i), M.adv(M.B, i)]);
       expect(pairs.length, `${yaw}°`).toBeGreaterThan(100);
       pairs.sort((p, q) => p[0] - q[0]);
       let swapped = 0, flattened = 0;
@@ -523,6 +533,45 @@ describe('a Cuca no mundo', () => {
       expect(swapped, `${yaw}°`).toBe(0);
       expect(flattened, `${yaw}°`).toBe(0);
     }
+  });
+
+  it('caída atrás do caldeirão, ele tapa o que está abaixo da borda (a cabeça não boia no caldo); na frente dele, ela aparece inteira', () => {
+    const W = loadPD();
+    for (const yaw of [30, 45, 60]) {
+      // de frente para a câmera de sempre: o caldeirão está entre as duas
+      const back = atPot(W, yaw, 0, POSES.caida);
+      let low = 0, seen = 0;
+      for (let i = 0; i < back.n; i++) {
+        if (back.high(i) >= 92) continue;
+        if (back.far(i) < 65) low++;
+        if (back.T[i] > 0) seen++;
+      }
+      expect(low, `${yaw}°: a cabeça está em cima do caldeirão`).toBeGreaterThan(50);
+      expect(seen, `${yaw}°`).toBe(0);
+      // de costas: ela está na frente do caldeirão, e o 2.5D a pinta por cima dele
+      const front = atPot(W, yaw + 180, 0, POSES.caida);
+      let over = 0;
+      for (let i = 0; i < front.n; i++) {
+        if (front.far(i) >= 65) continue;
+        over++;
+        expect(front.adv(front.B, i)).toBeGreaterThan(front.pull.front - 1e-3);
+      }
+      expect(over, `${yaw + 180}°`).toBeGreaterThan(50);
+    }
+  });
+
+  it('longe do caldeirão, o puxão de antes não sobra na placa', () => {
+    const W = loadPD();
+    const c = W.create(20 * DEG), view = turnedView(W, 0), b = new Bicho3D(mats());
+    POSES.mexendo(c);
+    b.update(captureCreature(W.PD, c, view), pullOf(c));
+    expect(b.pulled).toBeGreaterThan(100);
+    b.update(captureCreature(W.PD, c, view), null);
+    expect(b.pulled).toBe(0);
+    const a = (b.mesh.geometry as unknown as { attributes: { aPull: { array: Float32Array; updateRanges: { start: number; count: number }[] } } }).attributes.aPull;
+    expect(a.array.every((x) => x === 0)).toBe(true);
+    // (os zeros sobem na lista toda: a malha do próximo quadro pode ter mais pontos)
+    expect(a.updateRanges).toEqual([{ start: 0, count: a.array.length }]);
   });
 
   it('nada dela fica embaixo do chão: a concha caída sobe até ele sem sair do lugar na tela', () => {

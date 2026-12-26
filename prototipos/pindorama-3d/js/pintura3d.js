@@ -15,6 +15,7 @@ const PAINT_V = /* glsl */ `
   attribute vec4 cBase;
   attribute vec4 cShade;
   attribute vec4 cLit;
+  attribute float aPull;
   uniform vec3 uLight;
   uniform float uInkScale, uFade, uDepthOnly;
   varying vec3 vN;
@@ -42,6 +43,8 @@ const PAINT_V = /* glsl */ `
       s /= max(length(s), 1e-3);
       p.xy += n * ink * (1.0 + 0.5 * max(0.0, dot(n, s)));
     }
+    // a boca do caldeirão (bicho3d.js): só a profundidade anda para a câmera; a luz fica a do lugar de verdade
+    p.z += aPull;
     gl_Position = projectionMatrix * p;
     // o que é transparente ou brilho não esconde ninguém
     if (uDepthOnly > 0.5 && (cBase.a < 0.95 || cLit.a > 0.5)) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);

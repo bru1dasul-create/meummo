@@ -540,9 +540,9 @@ describe('a ordem da pintura', () => {
     }
   });
 
-  it('com a colher na mão do outro lado, os braços trocam de lugar: o de cá por cima do tronco, o de lá atrás do vestido', () => {
+  it('com a colher na mão do outro lado, os braços trocam de lugar: o de cá onde a mão dele está, o de lá atrás do vestido', () => {
     const W = loadPD();
-    let flippedN = 0;
+    let flippedN = 0, inFront = 0, behind = 0;
     for (const deg of [90, 180, 270]) {
       const view = turnedView(W, deg);
       for (const [name, set] of Object.entries(POSES)) {
@@ -563,13 +563,23 @@ describe('a ordem da pintura', () => {
           // o braço de lá (o da colher) antes do vestido; o de cá no lugar dele, por cima do vestido
           expect(at(far.id), where).toBeLessThan(at(dress.id));
           expect(at(mine.id), where).toBeGreaterThan(at(dress.id));
-          // e o resto do braço de cá (o antebraço, a mão, as garras) por cima do tronco inteiro
-          const lastTrunk = Math.max(...trunk.map((it) => at(it.id)));
-          for (const it of fr.items) if (it.group === 1 && it !== mine) expect(at(it.id), where).toBeGreaterThan(lastTrunk);
+          // e o resto do braço de cá (o antebraço, a mão, as garras): com a mão na frente dela, por cima do tronco inteiro;
+          // com a mão nas costas e ela de frente (ou no colo e ela de costas), atrás dele. A revisão de 26/12 achou a mão
+          // das costas pintada na frente do xale
+          const lastTrunk = Math.max(...trunk.map((it) => at(it.id))), firstTrunk = Math.min(...trunk.map((it) => at(it.id)));
+          const toward = ((R.handR.x - R.chest.x) * view.x + (R.handR.y - R.chest.y) * view.y) / Math.hypot(view.x, view.y);
+          for (const it of fr.items) {
+            if (it.group !== 1 || it === mine) continue;
+            if (toward > 3) expect(at(it.id), where).toBeGreaterThan(lastTrunk);
+            if (toward < -6) expect(at(it.id), where).toBeLessThan(firstTrunk);
+          }
+          if (toward > 3) inFront++;
+          if (toward < -6) behind++;
         }
       }
     }
     expect(flippedN).toBeGreaterThan(30);
+    expect(Math.min(inFront, behind)).toBeGreaterThan(8);
   }, 30000);
 
   it('diz de que parte é cada peça (a saia 0, o braço de lá 1, o tronco 2, a colher 3, a cabeça 4, a mão no olho 5)', () => {
