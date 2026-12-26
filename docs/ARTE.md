@@ -4,25 +4,26 @@
 > num chat novo. Leia junto: `CLAUDE.md` (regras e divisão do trabalho), `docs/ROADMAP.md` (tarefas com a etiqueta
 > **[arte]**) e `docs/ARQUITETURA.md` (seção "Personagem em camadas").
 
-## AGORA (24/12) — LEIA PRIMEIRO: onde estamos e o que vem
-- **Teste 3D, etapa 3: a prévia da Cuca em 3D está pronta (24/12), esperando o dono dizer "segue" ou "para".** O dono
+## AGORA (26/12) — LEIA PRIMEIRO: onde estamos e o que vem
+- **Teste 3D, etapa 3: a prévia da Cuca em 3D está na main (26/12, com o "segue" do dono).** O dono
   escolheu "Cuca em 3D" (23/12, depois de "Passou na Parada 2"). **A prévia combinada:** o corpo com o rosto básico (olhos
   e boca), mexendo o caldo, lado a lado com o 2.5D, parada e girando. Já passou pela rodada de ajustes (a saia em ovo, a
   câmera que gravava a cara e a colher sumindo no caldeirão) e por quatro revisões adversariais com verificação (a 1ª: o
   caldo que não aparecia na concha, adesivos fora do lugar, a colher piscando no caldeirão, as notas atrás do corpo e o
   desempenho; a 2ª: a boca da Cuca caída por cima do focinho e, girando a câmera, a concha por cima do coque e as garras
   boiando; a 3ª: fiapos da franja sumindo e a mão pulando no fim do giro; a final: o braço de lá do lado de cá e a placa
-  da boca: seção "Teste 3D, etapa 3" logo abaixo). **Se o dono disser
-  "segue":** o resto da etapa 3 (a lista "fica para depois" da seção) e a página de comparação. **Se disser "para":** só
-  os retoques da Cuca em cartaz (`?cuca=cartaz` é ela hoje) e a página de comparação. A pergunta da Parada 3 e a página
-  (propostas) estão no roteiro. Ainda sem resposta do dono: os números do selo no celular dele (`?2d&fps` e `?3d&fps`,
-  na luta de noite) — pedir de novo.
+  da boca: seção "Teste 3D, etapa 3" logo abaixo). **Agora, o resto da etapa 3, nesta ordem (combinada com o dono em
+  26/12):** (1) o desempenho no celular, o ponto fraco (menos lixo na memória por quadro, a gravação e a montagem mais
+  leves); (2) o visual que ficou para depois (a lista "fica para depois" da seção: cabelo, crochê, clarão do golpe,
+  sumir e aparecer aos poucos, brilho dos olhos e da colher, notas e faíscas em 3D); (3) a página de comparação e a
+  Parada 3 (propostas no roteiro). `?cuca=cartaz` mostra a Cuca em quadro, para comparar. Ainda sem resposta do dono: os
+  números do selo no celular dele (`?2d&fps` e `?3d&fps`, na luta de noite) — pedir de novo.
 - **A Parada 1** (o Birim 3D é mais bonito?) ficou sem resposta formal: o dono mandou seguir para a etapa 2.
 - **Desde 17/12 é da [arte] (escolha do dono, "a arte faz tudo"):** a pasta `prototipos/pindorama-3d/`,
   `src/client/novo/arte3d.ts`, `teste3d.ts` e a ligação do `#3d` no `engine.ts` (só no `enter()` e no `createView`).
 - **O resto como em 26/11** (seção "Antes (26/11)" abaixo): a Cuca inteira na main; ideias esperando o "pode".
 
-## Teste 3D, etapa 3: a prévia da Cuca em 3D (23/12; o dono: "Cuca em 3D")
+## Teste 3D, etapa 3: a prévia da Cuca em 3D (23/12; o dono: "Cuca em 3D"; na main em 26/12, com o "segue" dele)
 - **O que é:** a Cuca da Toca em 3D no lugar do quadro pintado pelo 2.5D, sem mexer no `cuca.js`. O desenho dela roda
   inteiro com uma câmera que grava cada ponto junto com o ponto 3D de onde veio (`bicho3d.js`), e o que seria pintado
   vira peça 3D: cada volume (a saia, o vestido, o xale, a cabeça, o queixo, os calombos dos olhos, o coque, os pés, as
@@ -156,7 +157,7 @@
 - **Como ver:** `#3d` na Toca, como antes; `?cuca=cartaz` volta à Cuca em quadro (para comparar). `PD.view.stats3d()
   .bichos`: quantas, triângulos, cascos refeitos e o tempo. Se a gravação der erro, aquela Cuca volta sozinha para o
   quadro (aviso no console) e o resto do 3D segue.
-- **Fica para depois (o resto da etapa 3, se o dono disser "segue"):** o pelo do cabelo e do coque, o crochê e os
+- **Fica para depois (o resto da etapa 3; o dono disse "segue" em 26/12):** o pelo do cabelo e do coque, o crochê e os
   pontos de costura (riscos tracejados), o clarão do golpe, o sumir e o aparecer aos poucos (hoje somem e aparecem na
   metade), o brilho dos olhos e da colher cheia, as notas da cantiga e as faíscas do desmaio em 3D (hoje vão num quadro
   na frente dela), a Cuca montada antes da porta quando ela ainda não está na tela, a página de comparação e o resto do

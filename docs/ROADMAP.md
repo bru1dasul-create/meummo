@@ -1512,9 +1512,10 @@ noite e dia (lendas da noite), montarias, casas de jogadores.
       cartaz", o quadro pintado pelo 2.5D, que ensinaria pouco: a Parada 2 já foi com ela assim) e a página de
       comparação. Começa por uma **prévia**: o corpo com o rosto básico (olhos e boca), mexendo o caldo, lado a lado com
       o 2.5D, parada e girando; o dono olha e diz "segue" ou "para" (se parar, ou se a prévia não ficar boa depois de
-      uma rodada de ajustes: só os retoques da Cuca em cartaz e a página). **A prévia ficou pronta em 24/12** (no ramo
-      da [arte], com a rodada de ajustes e quatro revisões adversariais já corrigidas; esperando o "segue" ou o "para"; detalhes
-      no `ARTE.md`, "Teste 3D, etapa 3"). A página de comparação (proposta): as mesmas
+      uma rodada de ajustes: só os retoques da Cuca em cartaz e a página). **A prévia ficou pronta em 24/12** (com a rodada
+      de ajustes e quatro revisões adversariais já corrigidas; detalhes no `ARTE.md`, "Teste 3D, etapa 3") e **foi para a
+      main em 26/12, com o "segue" do dono**. Falta o resto da etapa, nesta ordem: o desempenho no celular (o ponto fraco),
+      o visual que ficou para depois e a página de comparação. A página de comparação (proposta): as mesmas
       cenas lado a lado em 2.5D e 3D, com os números do celular e o custo de cada etapa, numa página só do dono.
       **Parada 3** (proposta): "vendo a página de comparação e jogando no seu celular a luta de noite na Toca, o 3D é
       claramente melhor que o 2.5D (mais bonito e a 30+ quadros por segundo), a ponto de valer começar um jogo novo na
