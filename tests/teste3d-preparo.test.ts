@@ -1,14 +1,15 @@
 // O passo a passo da preparação do 3D antes de entrar na Toca (prototipos/pindorama-3d/js/preparo3d.js): a ordem da
-// lista e o que roda em cada quadro do jogo. Com um relógio de mentira: cada passo "demora" o que diz.
+// lista e o que roda em cada quadro do jogo. Com um relógio de mentira: cada passo "demora" o que diz. E as horas vagas
+// dela, com a ordem dos pedaços da Cuca antes da porta (com a Cuca de verdade do 2.5D: teste3d-cuca-porta).
 import { describe, expect, it } from 'vitest';
-import { prepList, prepRun, type PrepJob, type PrepStep } from '../prototipos/pindorama-3d/js/preparo3d.js';
+import { CUCA_ROUNDS, CucaWarmup, prepList, prepRun, type PrepJob, type PrepStep } from '../prototipos/pindorama-3d/js/preparo3d.js';
 
 const HEAVY_MS = 20;
 
 function setup() {
   const clock = { t: 0 };
   const ran: string[] = [];
-  const q = { steps: [] as PrepStep[], heavyQ: [] as Array<() => void>, slowKinds: new Set<string>(), fastKinds: new Set<string>(), strikes: new Map<string, number>() };
+  const q = { steps: [] as PrepStep[], heavyQ: [] as Array<() => void>, idle: [] as PrepStep[], slowKinds: new Set<string>(), fastKinds: new Set<string>(), strikes: new Map<string, number>() };
   /** Um passo que demora `ms` (com o tipo, `heavy`, `fresh` ou `wait` em `extra`). */
   const step = (name: string, ms: number, extra: Partial<Pick<PrepStep, 'heavy' | 'kind' | 'fresh' | 'wait'>> = {}): PrepStep =>
     Object.assign(() => {
@@ -180,6 +181,214 @@ describe('a preparação do 3D, quadro a quadro', () => {
     expect(frame(false)).toEqual(['p0', 'p1', 'p2']);
     q.steps.unshift(step('longo', 9));
     expect(frame(false)).toEqual(['longo']);
+  });
+});
+
+describe('as horas vagas da preparação (`idle`: a Cuca antes da porta)', () => {
+  it('só quando a lista parou neste quadro: esperando, num pesado que não pode agora ou no fim', () => {
+    const { q, step, frame } = setup();
+    let compiling = true;
+    q.steps.push(step('fino0', 4, { kind: 'chao-fino' }), step('fino1', 4, { kind: 'chao-fino' }), step('fino2', 1, { kind: 'chao-fino' }));
+    q.steps.push(step('grosso', 10, { heavy: true }), step('aquecer', 1, { wait: () => compiling }));
+    for (let i = 0; i < 9; i++) q.idle.push(step(`cuca${i}`, 3));
+    // a lista ainda anda: ela usa o quadro todo
+    expect(frame(false)).toEqual(['fino0', 'fino1']);
+    // parou num pesado que não pode: o resto do prazo é das horas vagas
+    expect(frame(false)).toEqual(['fino2', 'cuca0', 'cuca1']);
+    expect(frame(false)).toEqual(['cuca2', 'cuca3']);
+    // o pesado pode: ele, sozinho
+    expect(frame(true)).toEqual(['grosso']);
+    // esperando (a compilação, a porta)
+    expect(frame(true)).toEqual(['cuca4', 'cuca5']);
+    compiling = false;
+    expect(frame(false)).toEqual(['aquecer', 'cuca6', 'cuca7']);
+    // a lista acabou
+    expect(frame(false)).toEqual(['cuca8']);
+    expect(q.idle).toEqual([]);
+    expect(frame(false)).toEqual([]);
+  });
+
+  it('nunca atrasam a lista: um pesado dela que não rodou por falta de vez roda no quadro dele', () => {
+    const withIdle = setup(), alone = setup();
+    for (const { q, step } of [withIdle, alone]) {
+      q.heavyQ.push(step('faixa1', 9), step('faixa2', 9));
+      for (let i = 0; i < 4; i++) q.steps.push(step(`pesado${i}`, 12, { heavy: true }));
+    }
+    for (let i = 0; i < 40; i++) withIdle.q.idle.push(withIdle.step(`cuca${i}`, 5));
+    // (o pesado pode quadro sim, quadro não: as horas vagas ficam com os outros)
+    const listOnly = (S: ReturnType<typeof setup>) => Array.from({ length: 14 }, (_, i) => S.frame(i % 2 === 0).filter((n) => !n.startsWith('cuca')));
+    expect(listOnly(withIdle)).toEqual(listOnly(alone));
+    expect(withIdle.q.steps).toEqual([]);
+    expect(withIdle.q.idle.length).toBeLessThan(40);
+  });
+
+  it('valem as mesmas regras: o tipo lento espera o herói parar, sem segurar a lista; e quem espera não roda', () => {
+    const { q, step, frame } = setup();
+    let ready = false;
+    q.idle.push(step('cuca0', 25, { kind: 'cuca', fresh: true }), step('cuca1', 25, { kind: 'cuca' }), step('cuca2', 25, { kind: 'cuca' }), step('cuca3', 3, { kind: 'cuca', wait: () => !ready }));
+    expect(frame(false)).toEqual(['cuca0']);
+    expect(frame(false)).toEqual(['cuca1']);
+    expect(q.slowKinds.size).toBe(0);
+    expect(frame(false)).toEqual(['cuca2']);
+    expect([...q.slowKinds]).toEqual(['cuca']);
+    q.steps.push(step('leve', 1, { kind: 'chao-fino' }));
+    expect(frame(false)).toEqual(['leve']);
+    ready = true;
+    expect(frame(false)).toEqual([]);
+    expect(frame(true)).toEqual(['cuca3']);
+  });
+
+  it('sem elas (o `idle` é opcional), a lista anda igual', () => {
+    const { q, step, clock } = setup();
+    const { idle: _, ...bare } = q;
+    q.steps.push(step('a', 1), step('b', 1));
+    const run = () => prepRun(bare, { heavyOk: false, until: clock.t + 6, heavyMs: HEAVY_MS, now: () => clock.t });
+    expect([run(), q.steps.length, run()]).toEqual([true, 0, false]);
+  });
+});
+
+describe('os pedaços da Cuca antes da porta (CucaWarmup)', () => {
+  type Fake = { name: string };
+  type Frame = { serial: number; of: Fake; part: number | null };
+  type Body = { name: string; alive: boolean; dispose(): void };
+
+  /** Uma preparação com bichos de mentira, que anota cada pedaço. `actors`: as Cucas do jogo (id → bicho). */
+  function setupWarmup(o?: ConstructorParameters<typeof CucaWarmup>[1]) {
+    const log: string[] = [];
+    const bodies: Body[] = [];
+    const actors = new Map<number, Fake>();
+    const mine = new Map<unknown, Body>();
+    let serial = 0;
+    const body = (name: string): Body => {
+      const b: Body = { name, alive: true, dispose: () => (b.alive = false) };
+      bodies.push(b);
+      return b;
+    };
+    const w = new CucaWarmup<Fake, Frame, Body>(
+      {
+        fake: (pose) => ({ name: pose }),
+        real: (done) => {
+          for (const [id, c] of actors) if (!done.has(id)) return { id, c };
+          return null;
+        },
+        bicho: (id) => {
+          if (id === undefined) return body(`novo${bodies.length}`);
+          if (!mine.has(id)) mine.set(id, body(`dela${String(id)}`));
+          return mine.get(id) as Body;
+        },
+        capture: (c, part, turn) => {
+          log.push(`grava ${c.name} ${part ?? 'inteira'}${turn ? ` girada ${turn}` : ''}`);
+          return { serial: ++serial, of: c, part };
+        },
+        update: (b, frame, c) => {
+          // (o quadro gravado só vale até a próxima gravação, e só para o bicho dele)
+          expect(frame.serial).toBe(serial);
+          expect(frame.of).toBe(c);
+          expect(b.alive).toBe(true);
+          log.push(`monta ${b.name} ${frame.part ?? 'inteira'}`);
+        },
+      },
+      o,
+    );
+    /** Roda `n` pedaços e devolve o que cada um fez. */
+    const steps = (n: number, real = false) => {
+      log.length = 0;
+      for (let i = 0; i < n; i++) if (!w.step(real)) log.push('nada');
+      return [...log];
+    };
+    return { w, steps, actors, bodies };
+  }
+
+  it('um pedaço por vez: grava uma parte, monta essa parte; o corpo inteiro só no fim da volta que pede', () => {
+    const { w, steps } = setupWarmup({ rounds: [{ pose: 'mexendo' }, { pose: 'aviso', turn: 180, whole: true }], parts: [1, 0], realAfter: 9 });
+    expect(w.pending && w.cold).toBe(true);
+    expect(steps(1)).toEqual(['grava mexendo 1']);
+    expect(steps(3)).toEqual(['monta novo0 1', 'grava mexendo 0', 'monta novo0 0']);
+    expect([w.round, w.cold, w.pending]).toEqual([1, false, true]);
+    expect(steps(6)).toEqual(['grava aviso 1 girada 180', 'monta novo1 1', 'grava aviso 0 girada 180', 'monta novo1 0', 'grava aviso inteira girada 180', 'monta novo1 inteira']);
+    expect(w.pending).toBe(false);
+    expect(steps(1)).toEqual(['nada']);
+  });
+
+  it('cada volta usa um bicho 3D novo e solta o de antes (com um só, o navegador compilava só para ele)', () => {
+    const { steps, bodies } = setupWarmup({ rounds: [{ pose: 'a' }, { pose: 'b' }, { pose: 'c' }], parts: [0] });
+    steps(3);
+    expect(bodies.map((b) => b.alive)).toEqual([false]);
+    steps(3);
+    expect(bodies.map((b) => b.alive)).toEqual([false, false, false]);
+    expect(new Set(bodies).size).toBe(3);
+  });
+
+  it('a de verdade passa na frente quando o código já rodou as primeiras voltas; depois, o resto das voltas', () => {
+    const { w, steps, actors } = setupWarmup({ rounds: [{ pose: 'a' }, { pose: 'b' }], parts: [0], real: [2, null], realAfter: 1 });
+    actors.set(7, { name: 'bruxa' });
+    expect(steps(2)).toEqual(['grava a 0', 'monta novo0 0']);
+    expect(steps(4)).toEqual(['grava bruxa 2', 'monta dela7 2', 'grava bruxa inteira', 'monta dela7 inteira']);
+    expect([...w.built]).toEqual([7]);
+    expect(steps(3)).toEqual(['grava b 0', 'monta novo2 0', 'nada']);
+    // a chefe chega depois (de noite): ainda dá para montar
+    expect(w.pending).toBe(false);
+    actors.set(9, { name: 'chefe' });
+    expect(w.pending).toBe(true);
+    expect(steps(5)).toEqual(['grava chefe 2', 'monta dela9 2', 'grava chefe inteira', 'monta dela9 inteira', 'nada']);
+  });
+
+  it('já na porta (`realOnly`): só a de verdade, e gravar e montar no mesmo pedaço, do ponto em que ela estava', () => {
+    const { w, steps, actors, bodies } = setupWarmup({ rounds: [{ pose: 'a' }], parts: [0], real: [0, 2, null], realAfter: 1 });
+    expect(steps(1, true)).toEqual(['nada']);
+    actors.set(7, { name: 'bruxa' });
+    // (a de mentira no meio de uma parte: fica para depois, e o quadro gravado dela não é usado)
+    expect(steps(1)).toEqual(['grava a 0']);
+    expect(steps(1, true)).toEqual(['grava bruxa 0', 'monta dela7 0']);
+    expect(steps(2)).toEqual(['grava a 0', 'monta novo1 0']);
+    expect(steps(1)).toEqual(['grava bruxa 2']);
+    // (gravada nas horas vagas, falta montar)
+    expect(steps(1, true)).toEqual(['monta dela7 2']);
+    expect(steps(2, true)).toEqual(['grava bruxa inteira', 'monta dela7 inteira', 'nada']);
+    expect(w.pending).toBe(false);
+    expect(bodies.map((b) => [b.name, b.alive])).toEqual([['dela7', true], ['novo1', false]]);
+  });
+
+  it('a de verdade que sai ou vira outra no meio começa de novo, sem usar o quadro gravado da outra', () => {
+    const { w, steps, actors } = setupWarmup({ rounds: [], real: [0, null] });
+    actors.set(7, { name: 'bruxa' });
+    expect(steps(1)).toEqual(['grava bruxa 0']);
+    actors.set(7, { name: 'outra' });
+    expect(steps(3)).toEqual(['grava outra 0', 'monta dela7 0', 'grava outra inteira']);
+    actors.clear();
+    expect(w.pending).toBe(false);
+    expect(steps(1)).toEqual(['nada']);
+    actors.set(8, { name: 'chefe' });
+    expect(steps(2)).toEqual(['grava chefe 0', 'monta dela8 0']);
+  });
+
+  it('`fresh` só na 1ª vez de cada coisa em cada parte: compilar não deixa o tipo lento, o resto conta', () => {
+    const { w } = setupWarmup({ rounds: [{ pose: 'a' }, { pose: 'b', whole: true }], parts: [1, 0] });
+    const fresh = Array.from({ length: 10 }, () => w.step() && w.fresh);
+    expect(fresh).toEqual([true, true, true, true, false, false, false, false, true, true]);
+    expect([w.step(), w.fresh]).toEqual([false, false]);
+  });
+
+  it('solta no meio (o 3D saiu, ou a lista acabou): a de mentira vai embora, a de verdade fica, e não há mais nada a fazer', () => {
+    const { w, steps, actors, bodies } = setupWarmup({ rounds: [{ pose: 'a' }, { pose: 'b' }], parts: [0, 1], real: [0, null], realAfter: 1 });
+    steps(4);
+    actors.set(7, { name: 'bruxa' });
+    steps(4);
+    steps(2);
+    expect(bodies.map((b) => [b.name, b.alive])).toEqual([['novo0', false], ['dela7', true], ['novo2', true]]);
+    w.dispose();
+    expect(bodies.map((b) => [b.name, b.alive])).toEqual([['novo0', false], ['dela7', true], ['novo2', false]]);
+    expect(w.pending).toBe(false);
+    expect(w.step()).toBe(false);
+    w.dispose();
+  });
+
+  it('as voltas de hoje: as duas primeiras sem o corpo inteiro (o código frio não cabe num quadro) e, depois, as poses da luta inteiras e uma com a câmera girada', () => {
+    expect(CUCA_ROUNDS.slice(0, 2).some((r) => r.whole)).toBe(false);
+    const whole = CUCA_ROUNDS.filter((r) => r.whole);
+    // (o 1º aviso da chefe é a hora de desviar: sem o corpo inteiro nessa pose, ele engasgava)
+    for (const pose of ['mexendo', 'aviso', 'cantando']) expect(whole.map((r) => r.pose), pose).toContain(pose);
+    expect(whole.some((r) => r.turn)).toBe(true);
   });
 });
 

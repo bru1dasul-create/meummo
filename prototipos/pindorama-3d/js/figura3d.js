@@ -12,7 +12,7 @@
 // Coordenadas: o jogo usa x leste, y sul, z cima (cm). O three usa X leste, Y cima, Z sul: (x, z, y). As duas bases são
 // da mesma "mão" (leste × cima = sul), então nada sai espelhado.
 import * as THREE from 'three';
-import { ConvexHull } from 'three/addons/math/ConvexHull.js';
+import { HULL_MAX, hullTris } from './casco3d.js';
 import { LIGHT_GLSL, SRGB_TO_LINEAR_GLSL, withLight } from './luz3d.js';
 
 export const toThree = (p) => new THREE.Vector3(p.x, p.z, p.y);
@@ -58,58 +58,48 @@ export function detailFor(balls, pxPerCm) {
   return many ? Math.min(1, lv) : lv;
 }
 
+/** Os pontos do casco em montagem e o lugar de cada um na malha, mais 1 (reaproveitados a cada chamada). */
+const HULL_PTS = new Float64Array(3 * HULL_MAX);
+const HULL_ID = new Uint16Array(HULL_MAX);
 /**
  * O casco liso de um grupo de bolas ({c: Vector3 (three), r: cm}), com o nível de esfera `detail` (detailFor):
  * BufferGeometry com índice e a normal de cada ponto vinda da bola de onde ele saiu. null se não der casco.
  */
 export function hullGeometry(balls, detail = detailFor(balls)) {
-  const pts = [];
-  const nrm = new Map();
-  const unit = SPHERE_PTS[Math.max(0, Math.min(2, detail))];
-  for (const b of balls) {
-    const r = Math.max(0.15, b.r);
+  const unit = SPHERE_PTS[Math.max(0, Math.min(2, detail))], per = unit.length, n = balls.length * per;
+  // (bolas demais para a conta: com menos pontos em cada uma)
+  if (n > HULL_MAX) return detail > 0 ? hullGeometry(balls, Math.min(2, detail) - 1) : null;
+  let k = 0;
+  for (const { c, r } of balls) {
+    const s = Math.max(0.15, r);
     for (const u of unit) {
-      const p = u.clone().multiplyScalar(r).add(b.c);
-      pts.push(p);
-      nrm.set(p, u);
+      HULL_PTS[k++] = u.x * s + c.x;
+      HULL_PTS[k++] = u.y * s + c.y;
+      HULL_PTS[k++] = u.z * s + c.z;
     }
   }
-  if (pts.length < 4) return null;
-  let hull;
-  try {
-    hull = new ConvexHull().setFromPoints(pts);
-  } catch (e) {
-    return null;
-  }
-  const pos = [];
-  const nor = [];
-  const index = [];
-  const idOf = new Map();
-  const vid = (p) => {
-    let id = idOf.get(p);
-    if (id === undefined) {
-      id = pos.length / 3;
-      idOf.set(p, id);
-      pos.push(p.x, p.y, p.z);
-      const n = nrm.get(p);
-      nor.push(n.x, n.y, n.z);
+  const hull = hullTris(HULL_PTS, n);
+  if (!hull) return null;
+  // só os pontos do casco, na ordem em que os triângulos os usam
+  const { tri, used } = hull, pos = new Float32Array(used.length * 3), nor = new Float32Array(used.length * 3);
+  for (const p of used) HULL_ID[p] = 0;
+  let made = 0;
+  for (let i = 0; i < tri.length; i++) {
+    const p = tri[i];
+    if (!HULL_ID[p]) {
+      const u = unit[p % per], at = made * 3;
+      for (let a = 0; a < 3; a++) pos[at + a] = HULL_PTS[p * 3 + a];
+      nor[at] = u.x;
+      nor[at + 1] = u.y;
+      nor[at + 2] = u.z;
+      HULL_ID[p] = ++made;
     }
-    return id;
-  };
-  for (const f of hull.faces) {
-    let e = f.edge;
-    const ring = [];
-    do {
-      ring.push(vid(e.head().point));
-      e = e.next;
-    } while (e !== f.edge);
-    for (let i = 1; i < ring.length - 1; i++) index.push(ring[0], ring[i], ring[i + 1]);
+    tri[i] = HULL_ID[p] - 1;
   }
-  if (!index.length) return null;
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setIndex(index);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setIndex(new THREE.BufferAttribute(tri, 1));
   g.computeBoundingSphere();
   return g;
 }

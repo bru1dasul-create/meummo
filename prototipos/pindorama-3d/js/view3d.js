@@ -19,7 +19,7 @@ import { creatureBalls, groupSphere, pickShadowGroups, rigBalls } from './bolas3
 import { BOARD_PUSH, CAULDRON_RIM, DECAL, MAX_WINDOWS, NEAR, ORDER, WINDOW, bakeFireShadow, boardProps, buildToca, grow, pickWindows, rockThin } from './toca3d.js';
 import { Boards, StaticBoards, atlasPick, fxParts, paintBounds } from './quadro3d.js';
 import { floorUploadSteps } from './chao3d.js';
-import { prepList, prepRun } from './preparo3d.js';
+import { CucaWarmup, cucaPose, paintOnly, prepList, prepRun } from './preparo3d.js';
 import { Bicho3D } from './bicho3d.js';
 import { captureCreature, withRestSide } from './gravacao3d.js';
 import { paintMaterials } from './pintura3d.js';
@@ -309,6 +309,13 @@ function keepParts(c) {
   c.__keepParts = true;
 }
 
+/** De onde a câmera olha, girada `deg` graus (para a Cuca de mentira passar também pelo desenho girado). */
+function turnedView(v, deg) {
+  if (!deg) return v;
+  const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180);
+  return { x: v.x * c - v.y * s, y: v.x * s + v.y * c, z: v.z };
+}
+
 class View3D extends PD.View {
   constructor(container, tmj, opts = {}) {
     // as duas telas: a do WebGL embaixo (opaca, sem toque) e a do 2.5D por cima (transparente na Toca, onde só leva o
@@ -422,6 +429,9 @@ class View3D extends PD.View {
     this.scene.add(this.toca.group);
     // (a preparação: só com o herói chegando perto da Toca; frame → _prepSome)
     this._heavyQ = [];
+    // (as horas vagas dela: a Cuca antes da porta)
+    this._idle = [];
+    this._warmup = null;
     this._slowKinds = new Set();
     this._fastKinds = new Set();
     this._strikes = new Map();
@@ -555,6 +565,7 @@ class View3D extends PD.View {
   _prepSome() {
     const steps = this._steps;
     const heavyQ = this._heavyQ;
+    const idle = this._idle;
     if ((!steps || !steps.length) && !heavyQ.length) return;
     const t0 = performance.now();
     this._prepUntil = t0 + PREP_MS;
@@ -564,15 +575,16 @@ class View3D extends PD.View {
     this._prepTick = (this._prepTick || 0) + 1;
     const heavyOk = (still || this._heroNear(DOOR_NEAR)) && this._prepTick % 2 === 0;
     try {
-      prepRun({ steps, heavyQ, slowKinds: this._slowKinds, fastKinds: this._fastKinds, strikes: this._strikes }, { heavyOk, until: this._prepUntil, heavyMs: HEAVY_MS });
+      prepRun({ steps, heavyQ, idle, slowKinds: this._slowKinds, fastKinds: this._fastKinds, strikes: this._strikes }, { heavyOk, until: this._prepUntil, heavyMs: HEAVY_MS });
     } catch (error) {
-      steps.length = 0;
-      heavyQ.length = 0;
+      steps.length = heavyQ.length = idle.length = 0;
       this._fail('o 3D não preparou', error);
       return;
     }
     this.timing.preparar = (this.timing.preparar || 0) + performance.now() - t0;
     if (!steps.length && !heavyQ.length) {
+      // (o que faltou das horas vagas não faz falta: daqui em diante quem esquenta é a Cuca de verdade)
+      this._endWarmup();
       this._floorReady = true;
       this._checkReady();
     }
@@ -586,7 +598,8 @@ class View3D extends PD.View {
    * a tela dos objetos parados. A máscara do sol entra direto na fila dos pesados. (4ª revisão, 23/12, no celular
    * simulado entrando direto: o "preparando…" ficava ~5,5 s dentro da Toca; com o chão grosso e os bonecos pesados até
    * provar o contrário, ~1,2 s. O 1º bloco de cada pedaço do chão fino ainda roda com o herói andando: no celular lento
-   * imitado, ~24 ms, um soluço ao chegar perto, como antes)
+   * imitado, ~24 ms, um soluço ao chegar perto, como antes.) Nas horas em que a lista está parada (esperando a porta, a
+   * compilação ou o herói parar), a Cuca (`_idle`): CucaWarmup, preparo3d.js.
    */
   _prepSteps() {
     const T = this.toca;
@@ -621,6 +634,11 @@ class View3D extends PD.View {
     // a tela dos objetos parados, pintada e subida na porta (era no 1º quadro 3D: no celular, 2,4 MB e todos os objetos
     // pintados de uma vez; 3ª revisão, 23/12). Com a folga de uma tela inteira: quem entra na tela até lá já está nela
     const atlas = heavy(() => {
+      // (antes, o que faltar da Cuca de verdade, uma parte do corpo por passo, mesmo com ela fora da tela)
+      if (this._warmupStep(true)) {
+        steps.unshift(atlas);
+        return;
+      }
       this._syncGl();
       this._atlasPrep = true;
       try {
@@ -631,11 +649,66 @@ class View3D extends PD.View {
       for (const t of [this.staticBoards.tex, this.overlayBoards.tex]) if (t) this.gl.initTexture(t);
     });
     atlas.wait = () => !this._heroNear(DOOR_NEAR);
-    tail.push(heavy(() => this._updateBichos(this._drawables())));
+    // a Cuca antes da porta, nas horas vagas da lista: esquentar o código com a de mentira e montar a de verdade
+    if (!this.cucaCartaz && PD.creatures && PD.creatures.has('cuca')) {
+      const warmup = (this._warmup = this._cucaWarmup());
+      const idle = () => {
+        if (this._warmupStep(false)) this._idle.unshift(idle);
+        idle.fresh = warmup.fresh;
+      };
+      idle.kind = 'cuca';
+      // (nada a fazer agora: espera a de verdade, que de noite só chega do servidor com o herói perto; e com o código frio,
+      // quadro sim, quadro não: um quadro mais comprido nunca vem logo depois de outro)
+      idle.wait = () => !warmup.pending || (warmup.cold && this._prepTick % 2 === 0);
+      this._idle.push(idle);
+    }
     tail.push(atlas);
     steps.push(...prepList({ jobs: T.jobs, figures, tail, onTex: (tex) => heavyQ.push(...floorUploadSteps(this.gl, tex)) }));
     T.jobs.length = 0;
     return steps;
+  }
+
+  /** A Cuca antes da porta (CucaWarmup, preparo3d.js): quem grava e monta de verdade, a de mentira e a do jogo. */
+  _cucaWarmup() {
+    // (o quadro gravado do pedaço de antes, já montado: a próxima gravação reaproveita, como no jogo)
+    let old = null;
+    return new CucaWarmup({
+      fake: (pose) => cucaPose(PD, pose),
+      real: (done) => {
+        for (const a of this.actors.values()) if (!done.has(a.id) && this._isBicho3d(a)) return { id: a.id, c: a.creature };
+        return null;
+      },
+      bicho: (id) => (id === undefined ? new Bicho3D(this.paintMats) : this.bichos.get(id) || this._addBicho(id)),
+      capture: (c, part, turn) => {
+        // (as partes guardadas como no quadro 3D, e antes de recortar uma: o recorte devolve o que achou)
+        keepParts(c);
+        return paintOnly(c, part, () => captureCreature(PD, c, turnedView(this.cam.toCamera, turn), old));
+      },
+      update: (b, frame, c) => {
+        b.inkScale = this._bichoInk();
+        b.update(frame, this._cauldronPull(c));
+        old = frame;
+      },
+    });
+  }
+
+  /** Um pedaço dela; devolve se rodou algo. Um erro aqui não derruba o 3D: ela só chega fria. */
+  _warmupStep(realOnly) {
+    if (!this._warmup) return false;
+    try {
+      return this._warmup.step(realOnly);
+    } catch (error) {
+      console.warn('[teste 3D] a Cuca não esquentou antes da porta', error);
+      this._endWarmup();
+      return false;
+    }
+  }
+
+  /** Solta a Cuca de mentira (a de verdade, em `bichos`, fica). */
+  _endWarmup() {
+    this._idle.length = 0;
+    if (this._warmup) this._warmup.dispose();
+    this._warmup = null;
   }
 
   /**
@@ -1515,7 +1588,6 @@ class View3D extends PD.View {
   _updateBichos(actors) {
     if (!this.bichos || !this.scene) return;
     const t0 = performance.now();
-    const zoom = this.cam.zoom;
     const live = new Set();
     let any = false;
     for (const d of actors) {
@@ -1529,16 +1601,10 @@ class View3D extends PD.View {
         if (b) b.group.visible = false;
         continue;
       }
-      if (!b) {
-        b = new Bicho3D(this.paintMats);
-        // (cada um com a cor e o fundo dele antes do próximo)
-        b.setOrder(ORDER.bichos + 0.02 * (this.bichos.size % 100));
-        this.scene.add(b.group);
-        this.bichos.set(a.id, b);
-      }
+      if (!b) b = this._addBicho(a.id);
       try {
-        // (o contorno do 2.5D: 1,1 cm e nunca menos que 1 pixel; sumindo ou aparecendo, transparente como nele)
-        b.inkScale = Math.max(1, 1.1 * zoom) / (1.1 * zoom);
+        // (sumindo ou aparecendo, transparente como no 2.5D)
+        b.inkScale = this._bichoInk();
         b.fade = alpha;
         // (o desenho gravado do ângulo da câmera do jogo: os detalhes que o 2.5D mostraria daqui; o que fica dentro da boca
         // do caldeirão, por cima do quadro dele: a colher mexendo o caldo, como no 2.5D. O quadro gravado de antes é
@@ -1561,6 +1627,23 @@ class View3D extends PD.View {
       this.bichos.delete(id);
     }
     if (any) this.timing.cuca += (performance.now() - t0 - this.timing.cuca) * 0.1;
+  }
+
+  /** Um bicho 3D novo na cena, escondido até ser montado inteiro. */
+  _addBicho(id) {
+    const b = new Bicho3D(this.paintMats);
+    b.group.visible = false;
+    // (cada um com a cor e o fundo dele antes do próximo)
+    b.setOrder(ORDER.bichos + 0.02 * (this.bichos.size % 100));
+    this.scene.add(b.group);
+    this.bichos.set(id, b);
+    return b;
+  }
+
+  /** A escala do contorno dos bichos: o do 2.5D, 1,1 cm e nunca menos que 1 pixel. */
+  _bichoInk() {
+    const w = 1.1 * this.cam.zoom;
+    return Math.max(1, w) / w;
   }
 
   /**
@@ -1676,6 +1759,7 @@ class View3D extends PD.View {
     this._released = true;
     if (this._steps) this._steps.length = 0;
     if (this._heavyQ) this._heavyQ.length = 0;
+    if (this._idle) this._endWarmup();
     if (this.figures) {
       for (const f of this.figures.values()) this._disposeFigure(f);
       this.figures.clear();

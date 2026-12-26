@@ -12,7 +12,7 @@
 // Quem desenha a malha na ordem certa são os materiais de pintura3d.js: dentro do bicho, quem foi pintado depois fica por
 // cima, como no 2.5D; contra o resto do mundo vale a fundura de verdade. São 2 chamadas de desenho.
 import * as THREE from 'three';
-import { ConvexHull } from 'three/addons/math/ConvexHull.js';
+import { hullTris } from './casco3d.js';
 import { FIG_LAYER } from './figura3d.js';
 import { AFTER, parseColor, room } from './gravacao3d.js';
 import { INK_MAX } from './pintura3d.js';
@@ -299,30 +299,10 @@ function turned(T, flip) {
   }
   return new Tris(rel);
 }
-/** O casco 3D dos n pontos de PT, ou null (nuvem achatada demais). */
+/** O casco 3D dos n pontos de PT (casco3d.js), ou null (nuvem achatada demais). */
 function buildShape(n) {
-  const V = [];
-  for (let i = 0; i < n; i++) V.push(new THREE.Vector3(PT[i * 3], PT[i * 3 + 1], PT[i * 3 + 2]));
-  let hull;
-  try {
-    hull = new ConvexHull().setFromPoints(V);
-  } catch (e) {
-    return null;
-  }
-  const idx = new Map(V.map((v, i) => [v, i]));
-  const tri = [];
-  for (const f of hull.faces) {
-    let e = f.edge;
-    const ring = [];
-    do {
-      ring.push(idx.get(e.head().point));
-      e = e.next;
-    } while (e !== f.edge);
-    for (let i = 1; i < ring.length - 1; i++) tri.push(ring[0], ring[i], ring[i + 1]);
-  }
-  if (tri.length < 12 || tri.some((i) => i === undefined)) return null;
-  const used = [...new Set(tri)].sort((a, b) => a - b);
-  return new Shape(n, Uint16Array.from(tri), Uint16Array.from(used));
+  const hull = hullTris(PT, n);
+  return hull && hull.tri.length >= 12 ? new Shape(n, hull.tri, hull.used) : null;
 }
 /**
  * Encaixa a forma `sh` nos pontos de PT (mover e girar): a conta do `rigidFit` do Birim (figura3d.js: a matriz de Horn, a
