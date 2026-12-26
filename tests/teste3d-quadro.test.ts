@@ -237,6 +237,91 @@ describe('o que a pintura tem abaixo do pé, no chão', () => {
   });
 });
 
+// Parado, a malha dos objetos subia inteira em todo quadro sem nada mudar (cinco listas, 9,75 KB); girando, 40% da pintura
+// era de objetos fora da tela (26/12). As duas economias não podem mudar o desenho.
+describe('a tela dos objetos parados só trabalha pelo que muda', () => {
+  /** Uma tela de mentira que conta as pinturas por objeto, com a câmera que o teste mexe. */
+  const withBoards = (run: (k: { sb: StaticBoards; cam: { yaw: number }; frame: (o?: { hold?: boolean; skip?: string[]; due?: string[]; walk?: number }) => void; paints: Record<string, number>; versions: () => number[] }) => void) => {
+    const g = globalThis as { document?: unknown };
+    const had = g.document;
+    g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) };
+    try {
+      const sb = new StaticBoards(new THREE.Scene(), 4096);
+      const cam = { yaw: 0, zoom: 1, p: (a: { x: number; y: number }) => ({ x: a.x * Math.cos(cam.yaw), y: a.y }) };
+      const boards = { dpr: 2, cosP: Math.sqrt(0.75), cam, show: () => {} };
+      const paints: Record<string, number> = { menir: 0, barril: 0, caixote: 0 };
+      const frame = ({ hold = false, skip = [] as string[], due = [] as string[], walk = 0 } = {}) => {
+        sb.begin(boards, `giro ${cam.yaw}`, hold);
+        Object.keys(paints).forEach((key, i) => {
+          const x = 200 * i * Math.cos(cam.yaw);
+          sb.add({ key, anchor: { x: 200 * i, y: 50, z: 0 }, box: { x0: x - 30, y0: -40, x1: x + 30 + 10 * i, y1: 60 }, paint: () => paints[key]++, push: 10 + (key === 'barril' ? walk : 0), skip: skip.includes(key), due: due.includes(key) });
+        });
+        sb.end();
+      };
+      const attrs = (sb.geometry as unknown as { attributes: Record<string, { version: number }> }).attributes;
+      run({ sb, cam, frame, paints, versions: () => ['position', 'uv', 'aNormal', 'aRight', 'aFadeShadow'].map((n) => attrs[n].version) });
+      sb.dispose();
+    } finally {
+      g.document = had;
+    }
+  };
+
+  it('parado, nada é pintado nem sobe de novo; mudou um, só sobe o que mudou', () => {
+    withBoards(({ frame, paints, versions }) => {
+      frame();
+      const v = versions();
+      for (let i = 0; i < 5; i++) frame();
+      expect(versions()).toEqual(v);
+      expect(paints).toEqual({ menir: 1, barril: 1, caixote: 1 });
+      // (o barril um tico mais para a frente: as posições sobem; as normais e o lugar na tela, não)
+      frame({ walk: 3 });
+      expect(versions()).toEqual([v[0] + 1, ...v.slice(1)]);
+      expect(paints.barril).toBe(1);
+    });
+  });
+
+  it('girando, quem está fora da tela guarda o mesmo lugar sem ser pintado, e é pintado quando a câmera para', () => {
+    const slotsOf = (sb: StaticBoards) => sb.slots.map((s) => s && [s.u0, s.u1, s.v0, s.v1]);
+    let all: unknown = null;
+    withBoards(({ sb, cam, frame }) => {
+      cam.yaw = 0.3;
+      frame();
+      all = slotsOf(sb);
+    });
+    withBoards(({ sb, cam, frame, paints }) => {
+      frame();
+      cam.yaw = 0.3;
+      frame({ skip: ['menir'] });
+      expect(slotsOf(sb)).toEqual(all);
+      expect(paints).toEqual({ menir: 1, barril: 2, caixote: 2 });
+      // parou no mesmo ângulo: só quem faltava
+      frame();
+      expect(paints).toEqual({ menir: 2, barril: 2, caixote: 2 });
+      expect(slotsOf(sb)).toEqual(all);
+      frame();
+      expect(paints).toEqual({ menir: 2, barril: 2, caixote: 2 });
+    });
+  });
+
+  it('entre duas repinturas do giro, quem ficou por pintar e está para aparecer puxa a repintura', () => {
+    withBoards(({ cam, frame, paints }) => {
+      frame();
+      cam.yaw = 0.3;
+      frame({ skip: ['menir'] });
+      cam.yaw = 0.31;
+      frame({ hold: true, skip: ['menir'] });
+      expect(paints).toEqual({ menir: 1, barril: 2, caixote: 2 });
+      cam.yaw = 0.32;
+      frame({ hold: true, due: ['menir', 'barril'] });
+      expect(paints).toEqual({ menir: 2, barril: 3, caixote: 3 });
+      // (quem já está pintado não puxa)
+      cam.yaw = 0.33;
+      frame({ hold: true, due: ['menir', 'barril'] });
+      expect(paints).toEqual({ menir: 2, barril: 3, caixote: 3 });
+    });
+  });
+});
+
 describe('quem vai para a tela dos objetos parados (atlasPick)', () => {
   // a quantas telas fora da tela cada um está (0 = na tela)
   const keys = ['menir', 'caldeirao', 'barril', 'oferenda'];

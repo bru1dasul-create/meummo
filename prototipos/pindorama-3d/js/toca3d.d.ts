@@ -23,5 +23,9 @@ export const MAX_WINDOWS: number;
 export const WINDOW: Record<string, { value: unknown }>;
 export const WINDOW_GLSL: string;
 export const DECAL: { uDecal: { value: unknown }; uDecalOn: { value: number } };
+export function openingGeometry(geo: unknown): {
+  geometry: { attributes: Record<string, unknown>; index: { array: ArrayLike<number> }; drawRange: { start: number; count: number } };
+  set(list: number[]): void;
+};
 export function bakeFireShadow(renderer: unknown, casters: unknown[], firePos: unknown, size: number): unknown;
 export function buildToca(PD: unknown, view: unknown, opts?: { fine?: number; coarse?: number; fineMax?: number }): unknown;

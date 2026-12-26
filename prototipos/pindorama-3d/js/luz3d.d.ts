@@ -24,6 +24,15 @@ export const LIGHT: {
 export const MAX_SPHERES: number;
 export const MAX_GROUPS: number;
 export function fireFlicker(t: number): number;
+type ScreenPoint = { x: number; y: number };
+export function waterOnScreen<W>(
+  agua: { screenWater(world: W, toScreen: (x: number, y: number) => ScreenPoint, q: number): unknown },
+  world: W,
+  toScreen: (x: number, y: number) => ScreenPoint,
+  w: number,
+  h: number,
+  margin?: number,
+): boolean;
 export function darkTint(atm: { dark?: number; night?: number } | null | undefined, out?: number[]): number[];
 export function fireFall(d: number, half?: number, R?: number): number;
 export const LIGHT_GLSL: string;

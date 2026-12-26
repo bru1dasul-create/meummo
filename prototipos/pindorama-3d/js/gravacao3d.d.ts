@@ -64,7 +64,7 @@ export type CaptureFrame = {
   /** A ordem da pintura: o lugar em `items` de cada peça (só as `nseq` primeiras valem). */
   seq: Int32Array;
   nseq: number;
-  /** Quantas vezes algo não bateu (0: a gravação entendeu o desenho inteiro). */
+  /** Quantas coisas do desenho a gravação não entendeu (0: o desenho inteiro está aqui). */
   miss: number;
   foot: GamePoint;
   size: number;
@@ -77,6 +77,8 @@ export type CaptureFrame = {
 /** A `group` do que o 2.5D pinta por cima do bicho pronto. */
 export const AFTER: -2;
 export function parseColor(s: unknown): Rgba | null;
+/** A lista `L` com lugar para `need` números (ela mesma, ou uma maior com o que ela tinha). */
+export function room<T extends Float64Array | Int32Array>(L: T, need: number): T;
 /** Põe a gravação no desenho dos bichos do 2.5D (uma vez por PD). */
 export function installCapture(PD: unknown): void;
 /**

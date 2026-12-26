@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { AFTER, captureCreature, installCapture, parseColor, summarize, withRestSide } from '../prototipos/pindorama-3d/js/gravacao3d.js';
 import type { CaptureFrame, CaptureItem } from '../prototipos/pindorama-3d/js/gravacao3d.js';
-import { CLAW, DEG, EYE, MORE, POSES, hit, loadPD, near, otherHand, recordingCtx, step, turnedCuca, turnedView } from './teste3d-cuca-helpers';
+import { CLAW, DEG, EYE, MORE, POSES, fight, hit, loadPD, near, otherHand, recordingCtx, step, turnedCuca, turnedView } from './teste3d-cuca-helpers';
 import type { Cam, Cuca, Rgb, Vec } from './teste3d-cuca-helpers';
 
 /** A peça tem esta cor? (O volume, o braço e o pelo têm tons, não uma cor.) */
@@ -36,6 +36,136 @@ describe('a gravação do desenho da Cuca', () => {
         // e os detalhes pintados dentro dos volumes (o avental, a boca, as escamas, os olhos)
         expect((n['ell@'] || 0) + (n['poly@'] || 0) + (n['line@'] || 0), `${name} ${yaw}°`).toBeGreaterThan(10);
       }
+    }
+  });
+
+  it('na luta inteira também (com a câmera girando): nenhum quadro tem algo que ela não entenda', () => {
+    const W = loadPD();
+    let old: CaptureFrame | null = null, frames = 0;
+    fight(W, 240, (c, i) => {
+      old = captureCreature(W.PD, c, turnedView(W, i * 3), old);
+      expect(old.miss, `quadro ${i}`).toBe(0);
+      frames++;
+    });
+    expect(frames).toBe(240);
+  });
+
+  it('uma pintura que ela não sabe guardar conta como falha (e a Cuca volta para o quadro, em vez de perder o pedaço)', () => {
+    const W = loadPD();
+    type Ctx = CanvasRenderingContext2D;
+    type At = (y: number, z: number) => { x: number; y: number };
+    /** Um triângulo no peito dela; os dois círculos do anel; a cor de um degradê. */
+    const tri = (c: Ctx, p: At) => {
+      const [a, b, d] = [p(-10, 5), p(10, 5), p(0, 30)];
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.lineTo(b.x, b.y);
+      c.lineTo(d.x, d.y);
+      c.closePath();
+    };
+    const disc = (c: Ctx, p: At, r = 9) => {
+      const a = p(0, 15);
+      c.beginPath();
+      c.ellipse(a.x, a.y, r, r, 0, 0, Math.PI * 2);
+    };
+    const stops = (g: CanvasGradient, ...cols: string[]) => {
+      cols.forEach((col, i) => g.addColorStop(i / (cols.length - 1), col));
+      return g;
+    };
+    const KNOWN: Record<string, (c: Ctx, p: At) => void> = {
+      'cor #rrggbb': (c, p) => (tri(c, p), (c.fillStyle = '#ff0000'), c.fill()),
+      'cor rgba()': (c, p) => (tri(c, p), (c.fillStyle = 'rgba(255, 0, 0, 0.5)'), c.fill()),
+      'círculo que soma luz': (c, p) => (disc(c, p), (c.globalCompositeOperation = 'lighter'), (c.fillStyle = '#ff0000'), c.fill()),
+      'degradê redondo de duas cores num círculo': (c, p) => (disc(c, p), (c.fillStyle = stops(c.createRadialGradient(0, 0, 0, 0, 0, 9), '#ff0000', '#00ff00')), c.fill()),
+      'risco tracejado': (c, p) => (tri(c, p), (c.strokeStyle = '#ff0000'), c.setLineDash([3, 2]), c.stroke()),
+      'círculo riscado': (c, p) => (disc(c, p), (c.strokeStyle = '#ff0000'), c.stroke()),
+      'retângulo': (c, p) => ((c.fillStyle = '#ff0000'), c.fillRect(p(0, 15).x, p(0, 15).y, 8, 8)),
+    };
+    const UNKNOWN: Record<string, (c: Ctx, p: At) => void> = {
+      "cor com nome ('gold')": (c, p) => (tri(c, p), (c.fillStyle = 'gold'), c.fill()),
+      'cor hsl()': (c, p) => (tri(c, p), (c.fillStyle = 'hsl(40, 90%, 50%)'), c.fill()),
+      'risco de cor com nome': (c, p) => (tri(c, p), (c.strokeStyle = 'gold'), c.stroke()),
+      'degradê reto': (c, p) => (tri(c, p), (c.fillStyle = stops(c.createLinearGradient(0, 0, 9, 9), '#ff0000', '#00ff00')), c.fill()),
+      'degradê redondo fora de um círculo': (c, p) => (tri(c, p), (c.fillStyle = stops(c.createRadialGradient(0, 0, 0, 0, 0, 9), '#ff0000', '#00ff00')), c.fill()),
+      'degradê redondo de três cores': (c, p) => (disc(c, p), (c.fillStyle = stops(c.createRadialGradient(0, 0, 0, 0, 0, 9), '#ff0000', '#0000ff', '#00ff00')), c.fill()),
+      'outra mistura (multiply)': (c, p) => (tri(c, p), (c.globalCompositeOperation = 'multiply'), (c.fillStyle = '#ff0000'), c.fill()),
+      'risco que soma luz': (c, p) => (tri(c, p), (c.globalCompositeOperation = 'lighter'), (c.strokeStyle = '#ff0000'), c.stroke()),
+      'elipse tracejada': (c, p) => (disc(c, p), (c.strokeStyle = '#ff0000'), c.setLineDash([3, 2]), c.stroke()),
+      'tracejado de quatro números': (c, p) => (tri(c, p), (c.strokeStyle = '#ff0000'), c.setLineDash([3, 2, 1, 2]), c.stroke()),
+      'anel furado (evenodd)': (c, p) => {
+        const a = p(0, 15);
+        disc(c, p);
+        c.ellipse(a.x, a.y, 5, 5, 0, 0, Math.PI * 2);
+        c.fillStyle = '#ff0000';
+        c.fill('evenodd');
+      },
+      'a forma num Path2D': (c) => ((c.fillStyle = '#ff0000'), c.fill({} as Path2D)),
+      'o risco num Path2D': (c) => ((c.strokeStyle = '#ff0000'), c.stroke({} as Path2D)),
+      'recorte': (c, p) => (tri(c, p), c.clip()),
+      'transformação': (c) => c.translate(5, 5),
+      'transformação inteira': (c) => c.setTransform(1, 0, 0, 1, 5, 5),
+      'texto': (c, p) => c.fillText('Zzz', p(0, 15).x, p(0, 15).y),
+      'imagem': (c, p) => c.drawImage({} as CanvasImageSource, p(0, 15).x, p(0, 15).y),
+      'borrão': (c) => (c.filter = 'blur(4px)'),
+      'sombra deslocada': (c) => (c.shadowOffsetY = 3),
+    };
+    const c = W.create(0.9);
+    POSES.parada(c);
+    type Parts = { groups: { paint: (ctx: unknown, flash: number) => void }[] };
+    /** Ela com um enfeite novo pintado por último na cabeça. */
+    const dressed = (op: (ctx: Ctx, p: At) => void) => {
+      const own = c.parts, d = Object.create(c) as Cuca;
+      d.parts = function (cam: unknown) {
+        const r = own.call(this, cam), g = (r as unknown as Parts).groups[4], was = g.paint;
+        g.paint = (ctx, flash) => {
+          was.call(g, ctx, flash);
+          (ctx as Ctx).save();
+          op(ctx as Ctx, (y, z) => (cam as Cam).p({ x: c.pos.x, y: c.pos.y + y, z: 130 + z }));
+          (ctx as Ctx).restore();
+        };
+        return r;
+      };
+      return captureCreature(W.PD, d, turnedView(W, 0));
+    };
+    const plain = dressed(() => undefined);
+    expect(plain.miss).toBe(0);
+    for (const [name, op] of Object.entries(KNOWN)) {
+      const fr = dressed(op);
+      expect(fr.miss, name).toBe(0);
+      expect(fr.items.length, name).toBe(plain.items.length + 1);
+    }
+    for (const [name, op] of Object.entries(UNKNOWN)) expect(dressed(op).miss, name).toBeGreaterThan(0);
+    // (e o que nem o canvas de mentira tem é erro na hora)
+    expect(() => dressed((ctx) => ctx.roundRect(0, 0, 9, 9, 3))).toThrow();
+  });
+
+  it('o que um detalhe muda no canvas acaba com ele, como no 2.5D: não vaza para o resto dela', () => {
+    const W = loadPD();
+    const c = W.create(0.9);
+    POSES.parada(c);
+    const plain = captureCreature(W.PD, c, turnedView(W, 0));
+    const lib = W.paint as { paintLit: (...args: unknown[]) => unknown };
+    const own = lib.paintLit;
+    let messy = 0;
+    // (cada volume com um detalhe a mais, que mexe na transparência e no tracejado e não desfaz)
+    lib.paintLit = function (this: unknown, ...args: unknown[]) {
+      const opts = (args[7] || {}) as { inside?: (ctx: CanvasRenderingContext2D) => void };
+      const inside = (ctx: CanvasRenderingContext2D) => {
+        opts.inside?.(ctx);
+        ctx.globalAlpha = 0.3;
+        ctx.setLineDash([3, 2]);
+        messy++;
+      };
+      return own.apply(this, [...args.slice(0, 7), { ...opts, inside }]);
+    };
+    try {
+      // (o `after` de cada volume ainda pega o que o `inside` mudou, como no canvas; o resto, não)
+      const fr = captureCreature(W.PD, c, turnedView(W, 0));
+      expect(messy).toBeGreaterThan(12);
+      const free = (f: CaptureFrame) => f.items.filter((it) => it.owner < 0).map((it) => [it.kind, it.a, it.nr]);
+      expect(free(fr)).toEqual(free(plain));
+    } finally {
+      lib.paintLit = own;
     }
   });
 
@@ -210,6 +340,20 @@ describe('a gravação do desenho da Cuca', () => {
     expect(log.filter((l) => l.startsWith('fill(')).length).toBeGreaterThan(20);
   });
 
+  it('um erro antes de começar a gravar (um bicho que não aceita a troca) também não deixa a gravação ligada', () => {
+    const W = loadPD();
+    const other = W.create(2), sealed = W.create(0);
+    const fills = () => {
+      const { ctx, log } = recordingCtx();
+      other.parts(new W.Camera()).paint!(ctx, 0);
+      return log.length;
+    };
+    captureCreature(W.PD, sealed);
+    const before = fills();
+    Object.preventExtensions(sealed);
+    expect(() => captureCreature(W.PD, sealed)).toThrow();
+    expect(fills()).toBe(before);
+  });
   it('se uma parte não aceita a troca do desenho, ou o desenho dela dá erro, a gravação desliga e o 2.5D pinta igual', () => {
     const W = loadPD();
     type Parts = { paint?: (ctx: unknown, flash: number) => void; groups?: { paint: unknown }[] };
@@ -453,6 +597,38 @@ describe('as peças gravadas', () => {
     expect(captureCreature(W.PD, w, turnedView(W, 0)).items.some((it) => it.kind === 'glow' && it.add)).toBe(true);
   });
 
+  it('cada nota da cantiga fica inteira na fundura da cabeça dela (a haste pegava a de outra nota, até 1,2 m fora)', () => {
+    const W = loadPD();
+    let stems = 0;
+    for (const yaw of [51.6, 142.1, 300]) {
+      for (const deg of [0, 90, 200]) {
+        const c = W.create(yaw * DEG);
+        step(c, 0.5);
+        c.action('song', c.yaw);
+        step(c, 0.35);
+        for (let i = 0; i < 6; i++) {
+          step(c, 0.15);
+          const fr = captureCreature(W.PD, c, turnedView(W, deg)), V = fr.view!;
+          const deep = (p: Vec) => p.x * V.x + p.y * V.y + p.z * V.z;
+          // (a nota: a bola dela e, no mesmo tom e força, a haste e a bandeirinha, ou a 2ª bola e a barra)
+          let note: CaptureItem | null = null, head = 0;
+          for (const it of fr.items) {
+            if (it.group !== AFTER) continue;
+            if (!note || it.col !== note.col || it.a !== note.a) {
+              expect(it.kind).toBe('ell');
+              head = deep(it.pts[0]);
+            } else {
+              stems++;
+              for (const p of it.kind === 'ell' ? [it.pts[0]] : it.pts) expect(Math.abs(deep(p) - head), `${it.kind}, lado ${yaw}°, câmera ${deg}°`).toBeLessThan(5);
+            }
+            note = it;
+          }
+        }
+      }
+    }
+    expect(stems).toBeGreaterThan(200);
+  });
+
   it('nada do quadro de antes sobra: as marcas de uma pose não passam para a seguinte', () => {
     const W = loadPD();
     const c = W.create(30 * DEG);
@@ -471,7 +647,7 @@ describe('as peças gravadas', () => {
 });
 
 describe('a ordem da pintura', () => {
-  it('é a do 2.5D: na câmera de sempre, cada peça uma vez, como foi pintada', () => {
+  it('na câmera de sempre é a do 2.5D, cada peça uma vez, como foi pintada (menos as notas de trás: elas somem atrás do corpo)', () => {
     const W = loadPD();
     for (const [name, set] of Object.entries(ALL)) {
       for (let yaw = 0; yaw < 360; yaw += 60) {

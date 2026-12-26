@@ -22,7 +22,7 @@ export const toThree = (p) => new THREE.Vector3(p.x, p.z, p.y);
  */
 export const FIG_LAYER = 1;
 
-/** Pontos de uma esfera de raio 1 (icosfera: nível 2 = 162 pontos; nível 1 = 42; nível 0 = 12), para o casco. */
+/** Pontos de uma esfera de raio 1 (icosfera: nível 2 = 92 pontos; nível 1 = 42; nível 0 = 12), para o casco. */
 const spherePoints = (detail) => {
   const g = new THREE.IcosahedronGeometry(1, detail);
   const a = g.getAttribute('position');
@@ -380,6 +380,29 @@ export const FIT_TOL = 0.35;
  */
 const KEEP_SHAPES = 12;
 
+/**
+ * As distâncias entre as bolas de um pedaço (todas até 8 bolas; com mais, três por bola). Girar e andar não mudam
+ * nenhuma: se uma mudou mais que duas vezes a folga do encaixe, nenhum giro encaixa, e nem precisa tentar (`apart`).
+ * Medido no 26/12, andando: 44 encaixes por quadro não serviam, quase todos nas formas guardadas da bermuda.
+ */
+export function gapsOf(pts) {
+  const n = pts.length, out = [];
+  const gap = (i, j) => out.push(Math.sqrt((pts[i].x - pts[j].x) ** 2 + (pts[i].y - pts[j].y) ** 2 + (pts[i].z - pts[j].z) ** 2));
+  if (n <= 8) {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) gap(i, j);
+  } else {
+    for (const step of [n >> 1, (n / 3) | 0, 1]) for (let i = 0; i < n; i++) gap(i, (i + step) % n);
+  }
+  return out;
+}
+/** Com as distâncias `a` e `b` (gapsOf), nenhum giro encaixa um no outro com o maior erro até `tol` cm. */
+export function apart(a, b, tol) {
+  // (a folga das contas: 0,001 cm)
+  const most = 2 * tol + 1e-3;
+  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > most) return true;
+  return false;
+}
+
 /** Os 3 tons de uma pintura em sRGB (0-255): [base, sombra, luz] × rgb, guardados pelas cores. */
 const TONES = new Map();
 const tmpColor = new THREE.Color();
@@ -413,7 +436,7 @@ export class Figure3D {
     this.group = new THREE.Group();
     this.mats = mats;
     this.tol = opts.tol || FIT_TOL;
-    /** key → { g (casco), m (Matrix4: a pose), tones, ref: [Vector3] (os centros do casco), radii, detail, q, on, shapes } */
+    /** key → { g (casco), m (Matrix4: a pose), tones, ref: [Vector3] (os centros do casco), radii, detail, gaps, q, on, shapes } */
     this.pieces = new Map();
     this.rebuilds = 0;
     /** Quantas vezes cada pedaço teve o casco refeito, e por quê (para conferir: o ideal é quase sempre "moveu"). */
@@ -454,10 +477,13 @@ export class Figure3D {
       const sameBalls = (e) => this._fits(e, p.balls, detail);
       let fit = null;
       let why = 'novo';
+      // (só de quem já mudou de forma: os outros encaixam de primeira)
+      const gaps = pc && pc.shapes.length ? gapsOf(centers) : null;
       if (pc) {
         if (pc.ref.length !== centers.length) why = 'contagem';
         else if (pc.detail < detail) why = 'detalhe';
         else if (!sameBalls(pc)) why = 'raio';
+        else if (gaps && apart(pc.gaps || (pc.gaps = gapsOf(pc.ref)), gaps, this.tol)) why = 'forma';
         else {
           fit = rigidFit(pc.ref, centers, pc.q);
           if (fit.err > this.tol) {
@@ -468,15 +494,16 @@ export class Figure3D {
         // uma forma guardada que encaixe (da mais nova para a mais velha): troca sem refazer o casco
         for (let i = pc.shapes.length - 1; !fit && i >= 0; i--) {
           const e = pc.shapes[i];
-          if (!sameBalls(e)) continue;
+          if (!sameBalls(e) || apart(e.gaps || (e.gaps = gapsOf(e.ref)), gaps, this.tol)) continue;
           const f2 = rigidFit(e.ref, centers, null);
           if (f2.err > this.tol) continue;
           pc.shapes.splice(i, 1);
-          pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii, detail: pc.detail });
+          pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii, detail: pc.detail, gaps: pc.gaps });
           pc.g = e.g;
           pc.ref = e.ref;
           pc.radii = e.radii;
           pc.detail = e.detail;
+          pc.gaps = e.gaps;
           fit = f2;
         }
       }
@@ -538,15 +565,17 @@ export class Figure3D {
     if (!g) return null;
     this.rebuilds++;
     if (!pc) {
-      pc = { g, m: new THREE.Matrix4(), tones: null, ref: [], radii: [], detail, q: null, on: true, shapes: [] };
+      pc = { g, m: new THREE.Matrix4(), tones: null, ref: [], radii: [], detail, gaps: null, q: null, on: true, shapes: [] };
       this.pieces.set(p.key, pc);
     } else {
-      pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii, detail: pc.detail });
+      pc.shapes.push({ g: pc.g, ref: pc.ref, radii: pc.radii, detail: pc.detail, gaps: pc.gaps });
       while (pc.shapes.length > KEEP_SHAPES) pc.shapes.shift().g.dispose();
       pc.g = g;
     }
     pc.ref = p.balls.map((b) => b.c.clone());
     pc.radii = p.balls.map((b) => b.r);
+    // (feitas quando precisar: a maior parte dos pedaços nunca muda de forma)
+    pc.gaps = null;
     pc.detail = detail;
     pc.q = null;
     pc.m.identity();

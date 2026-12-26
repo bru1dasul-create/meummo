@@ -269,7 +269,10 @@ const ROCK_F = /* glsl */ `
       s = mix(s, mc, smoothstep(0.52, 0.58, m));
     }
     vec3 lin = toLinear(s);
-    float E = fireAt(vW, n, 0.0, 0.0, fireVis(vW, n) * figureVis(vW));
+    // (as sombras são a conta cara de cada ponto: só onde o fogo chega. Medido no 26/12: em 58% dos pontos das pedras ele
+    // não chega, por estarem de costas para ele ou longe)
+    float E = fireAt(vW, n, 0.0, 0.0, 1.0);
+    if (E > 0.0) E *= fireVis(vW, n) * figureVis(vW);
     lin = fireAdd(lin, E);
     gl_FragColor = vec4(darken(toSRGB(lin), E), alpha);
   }`;
@@ -356,7 +359,8 @@ const FLOOR_F = /* glsl */ `
       lin *= mix(vec3(1.0), m, w);
     }
     vec3 n = vec3(0.0, 1.0, 0.0);
-    float E = fireAt(vW, n, uWrap, 0.0, fireVis(vW, n) * figureVis(vW));
+    float E = fireAt(vW, n, uWrap, 0.0, 1.0);
+    if (E > 0.0) E *= fireVis(vW, n) * figureVis(vW);
     lin = fireAdd(lin, E);
     vec3 s = toSRGB(lin);
     // por cima do chão, como no 2.5D: as sombras dos personagens e os avisos (a camada do chão, pré-multiplicada)
@@ -473,6 +477,42 @@ export function bakeFireShadow(renderer, casters, firePos, size) {
   return rt;
 }
 
+// ---------------------------------------------------------------- as pedras que estão abrindo
+/**
+ * A malha das passadas da janela: os mesmos pontos das pedras (`geo`, sem índice, uma pedra depois da outra), com um
+ * índice só das que estão abrindo. Uma pedra abrindo desenhava as 156 mais quatro vezes, todas menos ela jogadas para
+ * fora no shader: medido no 26/12, 25 mil dos 70 mil triângulos do quadro. `set(list)`: as pedras (os números delas, na
+ * ordem); sem nenhuma, a primeira fica (o aquecimento do 3D precisa de alguma coisa para desenhar; view3d.js).
+ */
+export function openingGeometry(geo) {
+  const rock = geo.getAttribute('aRock').array;
+  // (os pontos de cada pedra: de `from` até antes de `to`)
+  const from = [], to = [];
+  for (let v = 0; v < rock.length; v++) {
+    if (from[rock[v]] === undefined) from[rock[v]] = v;
+    to[rock[v]] = v + 1;
+  }
+  const g = new THREE.BufferGeometry();
+  for (const name of Object.keys(geo.attributes)) g.setAttribute(name, geo.attributes[name]);
+  const index = new THREE.BufferAttribute(rock.length > 65535 ? new Uint32Array(rock.length) : new Uint16Array(rock.length), 1);
+  index.setUsage(THREE.DynamicDrawUsage);
+  g.setIndex(index);
+  let now = null;
+  const set = (list) => {
+    const use = list.length ? list : [0];
+    const key = use.join(',');
+    if (key === now) return;
+    now = key;
+    let n = 0;
+    for (const i of use) for (let v = from[i]; v < to[i]; v++) index.array[n++] = v;
+    index.addUpdateRange(0, n);
+    index.needsUpdate = true;
+    g.setDrawRange(0, n);
+  };
+  set([]);
+  return { geometry: g, set };
+}
+
 // ---------------------------------------------------------------- montar
 /**
  * Monta o palco da caverna: { group, rocks, rockMeshes, casters, rect, floorRect, dispose }. `opts.fine` = px por cm do
@@ -529,11 +569,13 @@ export function buildToca(PD, view, opts = {}) {
   const keepR = rect ? grow(rect, NEAR, map) : null;
   const rocks = rocksOf(map.props || [], PD.math.rng, keepR ? (d) => inside(d, keepR) : null);
   const geo = rockGeometry(rocks, view.cam.light);
+  const opening = openingGeometry(geo);
   const rockMeshes = [];
   for (const pass of [0, 1, 2]) {
     const mats = rockMaterials(sun, pass);
-    const body = new THREE.Mesh(geo, mats.body);
-    const ink = new THREE.Mesh(geo, mats.ink);
+    const g = pass === 0 ? geo : opening.geometry;
+    const body = new THREE.Mesh(g, mats.body);
+    const ink = new THREE.Mesh(g, mats.ink);
     for (const m of [body, ink]) {
       m.frustumCulled = false;
       m.matrixAutoUpdate = false;
@@ -560,6 +602,11 @@ export function buildToca(PD, view, opts = {}) {
     floorRect,
     fades,
     fadeTex,
+    /** Quais pedras estão abrindo (a janela): as duas passadas dela são só delas, e somem quando não há nenhuma. */
+    setOpening(list) {
+      opening.set(list);
+      for (let j = 2; j < rockMeshes.length; j++) rockMeshes[j].visible = list.length > 0;
+    },
     /** O chão ainda por pintar: uma tarefa por bloco (view3d.js roda umas por quadro antes de ligar o 3D). */
     jobs,
     /** A máscara das sombras do sol do chão fino (sobe uma vez; view3d.js solta a tela dela depois). */
@@ -578,6 +625,7 @@ export function buildToca(PD, view, opts = {}) {
     },
     dispose() {
       geo.dispose();
+      opening.geometry.dispose();
       for (const m of rockMeshes) m.material.dispose();
       for (const m of floorMats) {
         if (m.uniforms.map.value) m.uniforms.map.value.dispose();

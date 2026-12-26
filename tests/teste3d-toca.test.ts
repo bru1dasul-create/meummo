@@ -7,6 +7,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   BOARD_PUSH,
@@ -17,6 +18,7 @@ import {
   TOCA_AREA,
   boardProps,
   grow,
+  openingGeometry,
   pickWindows,
   rockThin,
   tocaRect,
@@ -312,5 +314,48 @@ describe('a ordem de desenho da Toca 3D', () => {
     // (os bichos 3D misturam as beiradas com o que está atrás: depois do miolo dos quadros, antes da janela nas pedras, em 20)
     expect(o.bichos).toBeGreaterThan(o.boards);
     expect(o.bichos + 2).toBeLessThan(20);
+  });
+});
+
+// A janela (a pedra na frente de alguém abre): as duas passadas dela desenhavam as 156 pedras quatro vezes mais, todas
+// menos a que abre jogadas fora no shader (26/12: 25 mil dos 70 mil triângulos do quadro).
+describe('as passadas da janela só com as pedras que estão abrindo', () => {
+  // quatro pedras de 6, 3, 9 e 6 pontos
+  const sizes = [6, 3, 9, 6];
+  const geo = new THREE.BufferGeometry();
+  const rock = new Float32Array(sizes.flatMap((n, i) => Array(n).fill(i)));
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(rock.length * 3), 3));
+  geo.setAttribute('aRock', new THREE.BufferAttribute(rock, 1));
+  const drawn = (o: ReturnType<typeof openingGeometry>) => Array.from(o.geometry.index.array).slice(o.geometry.drawRange.start, o.geometry.drawRange.start + o.geometry.drawRange.count);
+  const from = (i: number) => sizes.slice(0, i).reduce((s, n) => s + n, 0);
+  const points = (list: number[]) => list.flatMap((i) => Array.from({ length: sizes[i] }, (_, k) => from(i) + k));
+
+  it('os pontos de cada pedra pedida, na ordem, e nenhum outro; os mesmos dados das pedras (nada copiado)', () => {
+    const o = openingGeometry(geo);
+    for (const list of [[1], [0, 2], [3], [0, 1, 2, 3], [2]]) {
+      o.set(list);
+      expect(drawn(o)).toEqual(points(list));
+    }
+    expect(o.geometry.attributes.position).toBe(geo.getAttribute('position'));
+    expect(o.geometry.attributes.aRock).toBe(geo.getAttribute('aRock'));
+  });
+
+  it('sem nenhuma, fica a primeira (o aquecimento do 3D precisa desenhar alguma coisa)', () => {
+    const o = openingGeometry(geo);
+    expect(drawn(o)).toEqual(points([0]));
+    o.set([2]);
+    o.set([]);
+    expect(drawn(o)).toEqual(points([0]));
+  });
+
+  it('a mesma lista não sobe de novo', () => {
+    const o = openingGeometry(geo);
+    const index = o.geometry.index as unknown as { version: number };
+    o.set([1, 2]);
+    const v = index.version;
+    o.set([1, 2]);
+    expect(index.version).toBe(v);
+    o.set([1]);
+    expect(index.version).toBe(v + 1);
   });
 });

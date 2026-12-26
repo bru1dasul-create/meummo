@@ -1,13 +1,13 @@
 // O teste 3D (prototipos/pindorama-3d/, da [arte]), etapa 2: o casco de cada pedaço do boneco 3D (figura3d.js) com o
 // detalhe pelo tamanho na tela. Medido no 23/12 (revisão): 148 dos 168 pedaços do Birim tinham menos de 8 px na tela do
-// celular e somavam 87% dos triângulos (78 mil por boneco). Agora a esfera de cada bola tem 12, 42 ou 162 pontos pelo
+// celular e somavam 87% dos triângulos (78 mil por boneco). Agora a esfera de cada bola tem 12, 42 ou 92 pontos pelo
 // tamanho dela na tela; um pedaço só é refeito por isso quando o zoom aumenta (diminuir não refaz nada). E a preparação
 // monta o boneco aos poucos (um prazo por quadro, sem travar o 2.5D): a 2ª revisão (23/12) achou o Birim inteiro num
 // quadro só, uns 36 ms aqui; a 3ª, que refazer a pose a cada vez podia nunca acabar num celular lento, andando.
 
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { Figure3D, detailFor, hullGeometry, mergedMaterials } from '../prototipos/pindorama-3d/js/figura3d.js';
+import { FIT_TOL, Figure3D, apart, detailFor, gapsOf, hullGeometry, mergedMaterials, rigidFit } from '../prototipos/pindorama-3d/js/figura3d.js';
 
 const ball = (x: number, y: number, z: number, r: number) => ({ c: new THREE.Vector3(x, y, z), r });
 // (o three entra sem tipos nos testes: tests/three.d.ts)
@@ -158,5 +158,70 @@ describe('o boneco 3D montado aos poucos (a preparação)', () => {
     expect(f.fig.buildSome(fat, 10)).toBe(true);
     expect(f.fig.rebuilds).toBe(before + 1 + parts.length);
     drop(f);
+  });
+});
+
+// O pedaço que dobra (a bermuda andando) guarda as formas de antes, e cada quadro tentava encaixar o corpo em todas: 44
+// tentativas que não serviam por quadro (26/12). As distâncias entre as bolas não mudam girando nem andando: uma conta
+// barata dispensa quem não encaixaria de jeito nenhum, sem mudar o que é refeito nem o desenho.
+describe('as distâncias entre as bolas, antes do encaixe', () => {
+  // (sempre os mesmos números: mulberry32)
+  let seed = 7;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const span = (k: number) => (rnd() - 0.5) * 2 * k;
+  const cloud = (n: number) => Array.from({ length: n }, () => new THREE.Vector3(span(15), span(15), span(15)));
+  const moved = (pts: ReturnType<typeof cloud>, bend: number) => {
+    const q = new THREE.Quaternion(span(1), span(1), span(1), span(1)).normalize();
+    const t = new THREE.Vector3(span(300), span(300), span(300));
+    return pts.map((p) => p.clone().applyQuaternion(q).add(t).add(new THREE.Vector3(span(bend), span(bend), span(bend))));
+  };
+
+  it('girar e andar não dispensa ninguém, com qualquer número de bolas', () => {
+    for (let k = 0; k < 400; k++) {
+      const a = cloud(1 + Math.floor(rnd() * 40));
+      expect(apart(gapsOf(a), gapsOf(moved(a, 0)), FIT_TOL)).toBe(false);
+    }
+  });
+
+  it('só dispensa quem o encaixe também recusaria; e dispensa quase todos os que ele recusa por muito', () => {
+    let refused = 0, caught = 0;
+    for (let k = 0; k < 1500; k++) {
+      const a = cloud(2 + Math.floor(rnd() * 38));
+      const b = moved(a, FIT_TOL * 6 * rnd());
+      const err = rigidFit(a, b).err;
+      const skip = apart(gapsOf(a), gapsOf(b), FIT_TOL);
+      if (skip) expect(err).toBeGreaterThan(FIT_TOL);
+      if (err > FIT_TOL * 3) {
+        refused++;
+        if (skip) caught++;
+      }
+    }
+    expect(refused).toBeGreaterThan(300);
+    expect(caught / refused).toBeGreaterThan(0.95);
+  });
+
+  it('o pedaço que volta para uma forma de antes usa o casco guardado dela, onde quer que ele esteja', () => {
+    const mats = mergedMaterials(new THREE.Vector3(0, 1, 0));
+    const fig = new Figure3D(mats);
+    // (um calção de mentira: dois anéis, com a barra indo para a frente e para trás)
+    const shape = (bend: number) =>
+      Array.from({ length: 12 }, (_, i) => new THREE.Vector3(12 * Math.cos(i) + (i % 2) * bend, 9 * Math.sin(i), 90 - 14 * (i % 2)));
+    const forms = [0, 3, 6, 9].map(shape);
+    for (let k = 0; k < 24; k++) {
+      const pts = moved(forms[k % 4], 0);
+      fig.update([{ key: 'bermuda|0', balls: pts.map((c) => ({ c, r: 5 })), mat: { base: '#304060' } }], 0.6);
+      expect(fig.rebuilds).toBe(Math.min(4, k + 1));
+      // (e o casco cai em cima das bolas deste quadro)
+      const pc = fig.pieces.get('bermuda|0')!;
+      pc.ref.forEach((c, i) => expect(c.clone().applyMatrix4(pc.m).distanceTo(pts[i])).toBeLessThan(FIT_TOL));
+    }
+    fig.dispose();
+    mats.toon.dispose();
+    mats.ink.dispose();
   });
 });

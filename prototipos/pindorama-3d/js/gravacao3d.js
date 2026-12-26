@@ -107,7 +107,10 @@ const CAP = {
   owner: -1,
   shaded: false,
   start: 0,
-  /** Quantas vezes algo não bateu (o desenho mudou de um jeito que a gravação não entende): para os testes. */
+  /**
+   * Quantas coisas do desenho a gravação não entendeu (`missed`): com alguma, o view3d.js devolve o bicho ao quadro do
+   * 2.5D, em vez de mostrar ele sem um pedaço.
+   */
   miss: 0,
   /**
    * A parte do bicho que está pintando agora (o índice dela em `parts().groups`; -1 fora delas). O 2.5D pinta as partes na
@@ -125,6 +128,10 @@ const CAP = {
 };
 /** Os eixos da tela da câmera que grava, no mundo (cm por px no zoom 1): R (para a direita) e D (para baixo). */
 const AXES = new Float64Array(6);
+/** O 2.5D pintou algo que a gravação não sabe guardar (uma cor com nome, um degradê reto, um texto, um recorte...). */
+const missed = () => {
+  CAP.miss++;
+};
 
 /** Uma peça gravada: os pontos ficam nas listas do quadro (o volume é um trecho da fita, `P`; o resto fica em `Q`). */
 class Item {
@@ -435,16 +442,10 @@ function viewDir(v) {
 function cloudOf(flat) {
   const n = flat.length >> 1, at = TAPE.n - n;
   CAP.pending = 0;
-  if (n < 1 || at < 0) {
-    CAP.miss++;
-    return;
-  }
+  if (n < 1 || at < 0) return missed();
   const { X, Y } = TAPE;
   for (let i = 0; i < n; i++) {
-    if (X[at + i] !== flat[2 * i] || Y[at + i] !== flat[2 * i + 1]) {
-      CAP.miss++;
-      return;
-    }
+    if (X[at + i] !== flat[2 * i] || Y[at + i] !== flat[2 * i + 1]) return missed();
   }
   // (onde começa a nuvem do último volume: o risco sem ponto gravado logo depois dele é dele, como as garras da mão)
   CAP.volFrom = at;
@@ -458,10 +459,7 @@ function limbOf(pts, rads) {
   const a = pts && pts[0] ? recAt(pts[0].x, pts[0].y) : -1;
   const b = pts && pts[1] ? recAt(pts[1].x, pts[1].y) : -1;
   CAP.pending = 0;
-  if (a < 0 || b < 0 || !rads) {
-    CAP.miss++;
-    return;
-  }
+  if (a < 0 || b < 0 || !rads) return missed();
   const z = CAP.cam.zoom;
   CAP.pending = 2;
   CAP.pa = a;
@@ -522,9 +520,12 @@ function paintCaptured(ctx, look, ink, flash, opts) {
     it.owner = -1;
     it.shaded = false;
     id = it.id;
-  } else CAP.miss++;
+  } else missed();
+  // (o que um detalhe muda no canvas acaba com ele, como no paintLit)
+  ctx.save();
   if (opts && typeof opts.inside === 'function') paintDetails(opts.inside, ctx, id, true);
   if (opts && typeof opts.after === 'function') paintDetails(opts.after, ctx, id, false);
+  ctx.restore();
   return null;
 }
 
@@ -725,9 +726,11 @@ function anchorFor(x, y, path) {
   if (e < 0 && CAP.owner >= 0 && CAP.start < TAPE.n) e = nearest(x, y, CAP.start);
   if (e < 0) {
     // (entre os últimos, primeiro os da mesma parte: o brilho e os pingos da colher pegavam a fundura da folha do coque,
-    // de outra parte, até 70 cm fora — a 3ª revisão)
-    const from = Math.max(0, TAPE.n - 32, CAP.volFrom);
-    if (CAP.group >= 0) e = nearest(x, y, from, CAP.group);
+    // de outra parte, até 70 cm fora — a 3ª revisão. A haste da nota da cantiga: o último gravado, que é a cabeça dela; o
+    // mais perto na tela podia ser de outra nota, até 1,2 m fora — a revisão de 26/12)
+    const from = Math.max(0, TAPE.n - 32, CAP.volFrom), last = TAPE.n - 1;
+    if (CAP.group === AFTER && last >= 0 && TAPE.G[last] === AFTER) e = last;
+    else if (CAP.group >= 0) e = nearest(x, y, from, CAP.group);
     if (e < 0) e = nearest(x, y, from);
   }
   return e;
@@ -818,13 +821,14 @@ const LEAST_ALPHA = 0.03;
 function emitFill(path, st) {
   if (!path.id) return;
   const add = st.comp === 'lighter';
-  if (!add && st.comp !== 'source-over') return;
+  if (!add && st.comp !== 'source-over') return missed();
   const f = CAP.frame;
   ANCH.path = null;
   if (st.fill && st.fill.grad) {
     // um brilho: o degradê redondo do canvas, com a cor do meio e a da beirada
     const g = st.fill.grad, c0 = parseColor(g.c0), c1 = parseColor(g.c1);
-    if (!c0 || !c1 || !path.ne || Math.max(c0[3], c1[3]) * st.alpha < LEAST_ALPHA) return;
+    if (!c0 || !c1 || path.ne !== 1 || path.ns) return missed();
+    if (Math.max(c0[3], c1[3]) * st.alpha < LEAST_ALPHA) return;
     const at = liftOval(path, 0);
     if (at < 0) return;
     const it = f.add('glow', at, 3);
@@ -836,7 +840,7 @@ function emitFill(path, st) {
     return;
   }
   const col = parseColor(st.fill);
-  if (!col) return;
+  if (!col) return st.fill === 'transparent' ? undefined : missed();
   const a = col[3] * st.alpha;
   if (a < LEAST_ALPHA) return;
   const halo = st.blur > 0 ? parseColor(st.halo) : null;
@@ -876,9 +880,10 @@ function emitOval(path, i, kind, col, a) {
 }
 
 function emitStroke(path, st) {
-  if (!path.id || st.comp !== 'source-over') return;
+  if (!path.id) return;
+  if (st.comp !== 'source-over') return missed();
   const col = parseColor(st.stroke);
-  if (!col) return;
+  if (!col) return st.stroke === 'transparent' ? undefined : missed();
   const a = col[3] * st.alpha;
   const w = st.width / CAP.cam.zoom;
   const f = CAP.frame, out = f.items, id = path.id;
@@ -932,7 +937,7 @@ function emitStroke(path, st) {
       it.glowCol = parseColor(st.halo);
     }
   }
-  if (st.dash) return;
+  if (st.dash) return path.ne ? missed() : undefined;
   for (let i = 0; i < path.ne; i++) {
     const it = emitOval(path, i, 'ring', col, a);
     if (it) it.w = w;
@@ -1079,9 +1084,24 @@ function makeCtx() {
     set shadowColor(v) {
       st.halo = v;
     },
-    shadowOffsetX: 0,
-    shadowOffsetY: 0,
-    filter: 'none',
+    get shadowOffsetX() {
+      return 0;
+    },
+    set shadowOffsetX(v) {
+      if (v) missed();
+    },
+    get shadowOffsetY() {
+      return 0;
+    },
+    set shadowOffsetY(v) {
+      if (v) missed();
+    },
+    get filter() {
+      return 'none';
+    },
+    set filter(v) {
+      if (v && v !== 'none') missed();
+    },
     font: '10px sans-serif',
     textAlign: 'start',
     textBaseline: 'alphabetic',
@@ -1094,6 +1114,7 @@ function makeCtx() {
       if (depth > 0) st.copy(stack[--depth]);
     },
     setLineDash(d) {
+      if (d && d.length > 2) missed();
       st.dash = !!(d && d.length);
       st.on = st.dash ? d[0] : 0;
       st.off = st.dash ? d[d.length > 1 ? 1 : 0] : 0;
@@ -1152,29 +1173,23 @@ function makeCtx() {
       rectOn(box, x, y, w, h);
       emitStroke(box, st);
     },
-    clearRect() {},
+    // (fill('evenodd') fura uma forma com a outra, e fill(Path2D) é a forma do paintLit: a gravação não faz nenhum dos dois)
     fill(p) {
-      // (fill('evenodd') é a regra; fill(Path2D) é a forma do paintLit, que a gravação não usa)
-      if (p === undefined || typeof p === 'string') emitFill(main, st);
+      if (p === undefined || p === 'nonzero' || (p === 'evenodd' && main.ns + main.ne < 2)) emitFill(main, st);
+      else missed();
     },
     stroke(p) {
       if (p === undefined) emitStroke(main, st);
+      else missed();
     },
-    clip() {},
-    // (o desenho do bicho não usa transformações; se um dia usar, os pontos não batem mais: conta como falha)
-    translate() {
-      CAP.miss++;
-    },
-    scale() {
-      CAP.miss++;
-    },
-    rotate() {
-      CAP.miss++;
-    },
-    transform() {
-      CAP.miss++;
-    },
-    setTransform() {},
+    // (o desenho do bicho não usa recorte, transformação, texto nem imagem; se um dia usar, a gravação não acompanha)
+    clearRect: missed,
+    clip: missed,
+    translate: missed,
+    scale: missed,
+    rotate: missed,
+    transform: missed,
+    setTransform: missed,
     resetTransform() {},
     getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
     createRadialGradient: () => {
@@ -1183,17 +1198,19 @@ function makeCtx() {
       return {
         grad,
         addColorStop(t, c) {
-          if (t <= 0.5) grad.c0 = c;
-          else grad.c1 = c;
+          const k = t <= 0.5 ? 'c0' : 'c1';
+          if (grad[k] !== null) missed();
+          grad[k] = c;
         },
       };
     },
+    // (o degradê reto e a estampa não têm cor que a gravação leia: quem pintar com eles conta como falha)
     createLinearGradient: () => ({ addColorStop() {} }),
     createPattern: () => null,
-    fillText() {},
-    strokeText() {},
+    fillText: missed,
+    strokeText: missed,
     measureText: () => ({ width: 0 }),
-    drawImage() {},
+    drawImage: missed,
     isPointInPath: () => false,
   };
   return ctx;
@@ -1212,45 +1229,45 @@ function limbAt(it, sh) {
 /** Quanto o 2.5D apaga as notas que passam atrás da Cuca (`_paintNotes`, cuca.js). */
 const NOTE_FAR = 0.55;
 /**
- * A ordem da pintura (`frame.seq`): a do 2.5D, com dois acertos que só a câmera girada pede.
+ * A ordem da pintura (`frame.seq`): a do 2.5D, com dois acertos.
  * As notas da cantiga, que rodam em volta dela (o que tem brilho em volta, do que ele pinta por cima do bicho pronto): as
- * que passam atrás vão antes do corpo. Elas são mais apagadas, e ele conta com a câmera de sempre: aqui, com a que gravou.
- * A colher na mão do outro lado (`arms`, armsOf): os dois braços trocam de lugar na ordem. O de cá sai de baixo do xale,
- * e o resto dele (o antebraço, a mão) vai para o lugar que a fundura da mão pede, como o 2.5D faz com o da colher: por
- * cima do tronco ou, com a mão nas costas de quem está de frente, atrás dele. O de lá vai para trás do vestido.
+ * que passam atrás vão antes do corpo e somem atrás dele, em qualquer câmera. No 2.5D elas passam por cima, apagadas: é a
+ * única diferença de propósito na câmera de sempre. O apagado delas ele conta com essa câmera; aqui, com a que gravou.
+ * A colher na mão do outro lado (`arms`, armsOf), só com a câmera girada: os dois braços trocam de lugar na ordem. O de
+ * cá sai de baixo do xale, e o resto dele (o antebraço, a mão) vai para o lugar que a fundura da mão pede, como o 2.5D
+ * faz com o da colher: por cima do tronco ou, com a mão nas costas de quem está de frente, atrás dele. O de lá vai para
+ * trás do vestido.
  */
 function paintOrder(frame, arms) {
   const items = frame.items, n = items.length;
   frame.seq = room(frame.seq, n);
   const seq = frame.seq;
   let m = 0;
-  const V = CAP.V, h = V ? hyp2(V.x, V.y) : 0, back = [], front = [];
-  if (h > 0.05) {
-    // (as peças de uma nota, com a mesma cor e transparência, vão juntas)
-    let col = null, a = -1, far = false, faded = false;
-    for (let k = 0; k < n; k++) {
-      const it = items[k];
-      if (it.group !== AFTER) continue;
-      if (!(it.glow > 0)) {
-        front.push(k);
-        continue;
-      }
-      if (it.col !== col || it.a !== a) {
-        const dx = frame.Q[it.at * 3] - frame.foot.x, dy = frame.Q[it.at * 3 + 1] - frame.foot.y;
-        far = dx * V.x + dy * V.y < 0;
-        faded = dx + dy < 0;
-        col = it.col;
-        a = it.a;
-      }
-      if (far !== faded) it.a *= far ? NOTE_FAR : 1 / NOTE_FAR;
-      (far ? back : front).push(k);
+  const V = CAP.V, back = [], front = [];
+  // (as peças de uma nota, com a mesma cor e transparência, vão juntas)
+  let col = null, a = -1, far = false, faded = false;
+  for (let k = 0; k < n; k++) {
+    const it = items[k];
+    if (it.group !== AFTER) continue;
+    if (!(it.glow > 0)) {
+      front.push(k);
+      continue;
     }
+    if (it.col !== col || it.a !== a) {
+      const dx = frame.Q[it.at * 3] - frame.foot.x, dy = frame.Q[it.at * 3 + 1] - frame.foot.y;
+      far = dx * V.x + dy * V.y < 0;
+      faded = dx + dy < 0;
+      col = it.col;
+      a = it.a;
+    }
+    if (far !== faded) it.a *= far ? NOTE_FAR : 1 / NOTE_FAR;
+    (far ? back : front).push(k);
   }
   for (const k of back) seq[m++] = k;
   const up = arms ? items.findIndex((it) => limbAt(it, arms.near)) : -1;
   const low = arms ? items.findIndex((it) => limbAt(it, arms.far)) : -1;
   if (up < 0 || low < 0 || items[up].group === items[low].group) {
-    for (let k = 0; k < n; k++) if (items[k].group !== AFTER || h <= 0.05) seq[m++] = k;
+    for (let k = 0; k < n; k++) if (items[k].group !== AFTER) seq[m++] = k;
   } else {
     const gn = items[up].group, gt = items[low].group;
     let placed = false;
@@ -1261,7 +1278,7 @@ function paintOrder(frame, arms) {
     for (let k = 0, g = null; k < n; k++) {
       const was = g;
       g = items[k].group;
-      if (g === gn || (g === AFTER && h > 0.05)) continue;
+      if (g === gn || g === AFTER) continue;
       if (g !== was) {
         // (começou uma parte que está mais para cá do que a mão: o antebraço e ela vão antes)
         if (!placed && arms.depths[g] > arms.hand) rest();
@@ -1279,7 +1296,7 @@ function paintOrder(frame, arms) {
 /**
  * Grava um quadro do desenho do bicho (o `parts(cam).paint` do 2.5D, com o clarão do golpe, e o `after`) e devolve ele: as
  * peças (`items`; os detalhes com `owner` = o lugar, na lista, do volume onde foram pintados), a ordem da pintura (`seq`,
- * `nseq`), quantas vezes algo não bateu (`miss`), o pé, o tamanho e a direção da câmera que gravou (`view`).
+ * `nseq`), quantas coisas a gravação não entendeu (`miss`), o pé, o tamanho e a direção da câmera que gravou (`view`).
  * `view`: de onde a câmera do jogo olha (o `toCamera` dela, unitário, para a câmera); sem ele, olhando a cara do bicho.
  * `old`: um quadro desta função que quem chama não usa mais (o de antes, do mesmo bicho): as listas dele são
  * reaproveitadas e ele passa a ser o novo. Sem ele, um quadro novo.
@@ -1297,7 +1314,6 @@ export function captureCreature(PD, c, view = null, old = null) {
   frame.nr = 0;
   TAPE.n = 0;
   TAPE.HEAD.fill(-1);
-  CAP.on = true;
   CAP.cam = cam;
   CAP.frame = frame;
   CAP.volFrom = 0;
@@ -1310,6 +1326,8 @@ export function captureCreature(PD, c, view = null, old = null) {
   // (a mão da colher é a que a câmera de sempre escolhe; com a câmera girada para o outro lado, o 2.5D poria a colher
   // na outra mão, e o braço que ele pinta atrás do tronco — o de lá — fica do lado de cá: `paintOrder`)
   let rig = null, otherHand = false;
+  // (daqui até o `try` a gravação ainda está desligada: um erro na troca não pode deixar ela ligada, ou o 2.5D de todo
+  // bicho perderia os volumes)
   if (typeof ownRig === 'function') {
     c._rig = function (cm) {
       if (cm !== cam) return ownRig.call(this, cm);
@@ -1334,6 +1352,7 @@ export function captureCreature(PD, c, view = null, old = null) {
   const ownOrder = lib && typeof lib.byDepth === 'function' ? lib.byDepth : null;
   let swapped = false;
   try {
+    CAP.on = true;
     const parts = c.parts(cam);
     if (parts && typeof parts.paint === 'function') {
       // (cada parte marca as peças dela: a âncora de uma peça solta é da mesma parte, e os braços trocam de lugar na ordem
@@ -1447,7 +1466,7 @@ function sideFlipped(R, V) {
   return Number.isFinite(d) && (d > 0 ? 1 : -1) !== R.side;
 }
 
-/** Quantas peças de cada tipo (para os testes e o medidor). */
+/** Quantas peças de cada tipo (para os testes). */
 export function summarize(frame) {
   const n = {};
   for (const it of frame.items) {

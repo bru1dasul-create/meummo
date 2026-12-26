@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { FIG_LAYER, Figure3D, HeadExtras3D, lightOf, mergedMaterials, toThree } from './figura3d.js';
 import { installYaw, nearestAngle, syncCamera } from './camera3d.js';
-import { LIGHT, MAX_GROUPS, MAX_SPHERES, darkTint, fireFall, fireFlicker } from './luz3d.js';
+import { LIGHT, MAX_GROUPS, MAX_SPHERES, darkTint, fireFall, fireFlicker, waterOnScreen } from './luz3d.js';
 import { AutoQuality, LEVEL_DPR, levelFromUrl } from './qualidade3d.js';
 import { creatureBalls, groupSphere, pickShadowGroups, rigBalls } from './bolas3d.js';
 import { BOARD_PUSH, CAULDRON_RIM, DECAL, MAX_WINDOWS, NEAR, ORDER, WINDOW, bakeFireShadow, boardProps, buildToca, grow, pickWindows, rockThin } from './toca3d.js';
@@ -176,6 +176,13 @@ const YAW_SNAP = 0.004;
  */
 const HOLD_YAW = 0.035;
 const HOLD_ZOOM = 0.02;
+/**
+ * Girando, a tela dos objetos parados é repintada a cada passo: quem está a mais de ATLAS_SKIP telas fora da tela guarda o
+ * lugar dele sem ser pintado (entre duas repinturas, o giro anda uns 3% de tela; se mesmo assim alguém chegar a menos de
+ * ATLAS_DUE, repinta). Medido no 26/12, girando perto do caldeirão: 40% da pintura era de quem ninguém via (os menires).
+ */
+const ATLAS_SKIP = 0.1;
+const ATLAS_DUE = 0.02;
 /** A qualidade do 3D (qualidade3d.js): o nível pedido no endereço, ou null (o automático, que começa na alta). */
 function qualityOf() {
   return typeof location !== 'undefined' ? levelFromUrl(`${location.search}${location.hash}`) : null;
@@ -663,6 +670,9 @@ class View3D extends PD.View {
       this._idle.push(idle);
     }
     tail.push(atlas);
+    // (o 3D liga no quadro em que a lista acaba: um passo vazio, para o 1º desenho 3D não cair no mesmo quadro que a tela
+    // dos objetos. Os dois juntos davam um tranco de ~250 ms no celular imitado, metade de cada; medido em 26/12)
+    tail.push(heavy(() => {}));
     steps.push(...prepList({ jobs: T.jobs, figures, tail, onTex: (tex) => heavyQ.push(...floorUploadSteps(this.gl, tex)) }));
     T.jobs.length = 0;
     return steps;
@@ -1143,6 +1153,19 @@ class View3D extends PD.View {
     this.timing.bolas = k;
   }
 
+  /**
+   * A caixa de cada objeto (na ordem de `props3d`), em px da tela do mundo: só muda com o giro e o zoom. (Eram refeitas
+   * a cada quadro, também com a câmera parada: 30 objetos, 50 KB de lixo por quadro; 26/12.)
+   */
+  _propBoxes() {
+    const cam = this.cam;
+    const B = this._boxesAt;
+    if (B && B.of === this.props3d && B.zoom === cam.zoom && B.yaw === cam.yaw) return B.list;
+    const list = this.props3d.map((p) => p.fl.box(cam, p.d, 0));
+    this._boxesAt = { of: this.props3d, zoom: cam.zoom, yaw: cam.yaw, list };
+    return list;
+  }
+
   /** Os bichos, a fumaça e os objetos pequenos da Toca: cada um num quadro em pé, pintado pelo 2.5D. */
   _updateBoards(actors, time) {
     const cam = this.cam;
@@ -1153,7 +1176,9 @@ class View3D extends PD.View {
     // (parou: repinta no ângulo certo)
     const prev = this._camPrev, last = this._atlasCam;
     const moving = !!prev && (prev.yaw !== cam.yaw || prev.zoom !== cam.zoom);
-    this._camPrev = { yaw: cam.yaw, zoom: cam.zoom };
+    // (dois quadros seguidos: um passo solto do zoom pinta todos de uma vez)
+    const spinning = moving && prev.moving && !this._atlasPrep;
+    this._camPrev = { yaw: cam.yaw, zoom: cam.zoom, moving };
     const hold =
       moving && !!last && last.dpr === this.dpr3 && Math.abs(Math.atan2(Math.sin(cam.yaw - last.yaw), Math.cos(cam.yaw - last.yaw))) < HOLD_YAW && Math.abs(cam.zoom / last.zoom - 1) < HOLD_ZOOM;
     if (!hold) this._atlasCam = { yaw: cam.yaw, zoom: cam.zoom, dpr: this.dpr3 };
@@ -1200,7 +1225,7 @@ class View3D extends PD.View {
     const within = (b, k) => !(b.x1 < cam.viewX - cam.viewW * k || b.x0 > cam.viewX + cam.viewW * (1 + k) || b.y1 < cam.viewY - cam.viewH * k || b.y0 > cam.viewY + cam.viewH * (1 + k));
     const newCam = !hold && camKey !== this._atlasKey;
     if (!hold) this._atlasKey = camKey;
-    const boxes = this.props3d.map((p) => p.fl.box(cam, p.d, 0));
+    const boxes = this._propBoxes();
     const keys = this.props3d.map((p) => p.key);
     const now = atlasPick(keys, this._atlasIn || new Set(), (i, k) => within(boxes[i], k), this._atlasPrep ? 1 : 0.5, newCam);
     for (let i = 0; i < this.props3d.length; i++) {
@@ -1208,7 +1233,7 @@ class View3D extends PD.View {
       if (!now.has(p.key)) continue;
       const anchor = { x: p.x, y: p.y, z: 0 };
       const ink = Math.max(1, 1.05 * cam.zoom);
-      SB.add({ key: p.key, anchor, plane: p.plane, box, paint: (c) => withTurnedBox(cam, () => p.fl.paint(c, cam, p.d, 0, ink)), stamp: camKey, push: p.push, fade: p.fade, shadowed: p.d.kind !== 'caldeirao', ground: true });
+      SB.add({ key: p.key, anchor, plane: p.plane, box, paint: (c) => withTurnedBox(cam, () => p.fl.paint(c, cam, p.d, 0, ink)), stamp: camKey, push: p.push, fade: p.fade, shadowed: p.d.kind !== 'caldeirao', ground: true, skip: spinning && !within(box, ATLAS_SKIP), due: within(box, ATLAS_DUE) });
       if (p.fl.overlay && within(box, 0)) {
         // a camada (o fogo, a gravura acesa) é repintada e sobe a cada quadro: só a caixa do que ela pinta agora, dentro da
         // do objeto e da tela (quadro3d.js, paintBounds; fora da tela, nem pergunta). A 3ª revisão (23/12) achou o menir
@@ -1295,36 +1320,47 @@ class View3D extends PD.View {
       }
       return any;
     };
-    // as pedras: girando, as altas do lado da câmera abaixam (toca3d.js, rockThin; na câmera de sempre, nada); a caixa
-    // na tela pelos 8 cantos só das que passam perto de alguém (o meio delas, um ponto só, decide)
+    // as pedras: girando, as altas do lado da câmera abaixam (toca3d.js, rockThin; na câmera de sempre, nada). Isso e o
+    // meio de cada uma na tela, com um raio que a cobre de qualquer lado (a diagonal da base e a altura), só mudam com o
+    // giro e o zoom: ficam guardados (`spot`: x, y e raio)
     const T = this.toca;
     const data = T.fadeTex.image.data;
     let changed = false;
-    const TR = T.rect || T.floorRect;
-    const boxes = this._rockBoxes || (this._rockBoxes = []);
-    boxes.length = T.rocks.length;
-    T.rocks.forEach((r, i) => {
-      const o = r.o;
-      const tv = Math.round(rockThin(o, cam.yaw, fwd, TR) * 255);
-      if (data[i * 4 + 1] !== tv) {
-        data[i * 4 + 1] = tv;
-        changed = true;
-      }
+    const n = T.rocks.length;
+    if (!this._rocksAt || this._rocksAt.of !== T) this._rocksAt = { of: T, yaw: NaN, zoom: NaN, spot: new Float64Array(n * 3), boxes: [], opening: [] };
+    const { spot, boxes, opening } = this._rocksAt;
+    if (this._rocksAt.yaw !== cam.yaw || this._rocksAt.zoom !== cam.zoom) {
+      this._rocksAt.yaw = cam.yaw;
+      this._rocksAt.zoom = cam.zoom;
+      const TR = T.rect || T.floorRect;
+      T.rocks.forEach((r, i) => {
+        const o = r.o;
+        const tv = Math.round(rockThin(o, cam.yaw, fwd, TR) * 255);
+        if (data[i * 4 + 1] !== tv) {
+          data[i * 4 + 1] = tv;
+          changed = true;
+        }
+        const hNow = o.h * (1 - tv / 255);
+        const c = cam.p({ x: o.x, y: o.y, z: hNow / 2 });
+        spot[i * 3] = c.x;
+        spot[i * 3 + 1] = c.y;
+        spot[i * 3 + 2] = (Math.max(o.rx, o.ry) * 1.15 * 1.42 + hNow) * cam.zoom;
+      });
+    }
+    // (a caixa na tela, pelos 8 cantos, só das que passam perto de alguém)
+    for (let i = 0; i < n; i++) {
       boxes[i] = null;
-      if (!cands.length) return;
-      const hNow = o.h * (1 - tv / 255);
-      const ext = Math.max(o.rx, o.ry) * 1.15;
-      // (o meio na tela e um raio que cobre a pedra de qualquer lado: a diagonal da base e a altura)
-      const c = cam.p({ x: o.x, y: o.y, z: hNow / 2 });
-      const rs = (ext * 1.42 + hNow) * cam.zoom;
+      const cx = spot[i * 3], cy = spot[i * 3 + 1], rs = spot[i * 3 + 2];
       let near = false;
       for (const w of cands) {
-        if (c.x + rs > w.bb.x0 && c.x - rs < w.bb.x1 && c.y + rs > w.bb.y0 && c.y - rs < w.bb.y1) {
+        if (cx + rs > w.bb.x0 && cx - rs < w.bb.x1 && cy + rs > w.bb.y0 && cy - rs < w.bb.y1) {
           near = true;
           break;
         }
       }
-      if (!near) return;
+      if (!near) continue;
+      const o = T.rocks[i].o;
+      const ext = Math.max(o.rx, o.ry) * 1.15, hNow = o.h * (1 - data[i * 4 + 1] / 255);
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const dx of [-ext, ext]) for (const dy of [-ext, ext]) for (const z of [0, hNow]) {
         const p = cam.p({ x: o.x + dx, y: o.y + dy, z });
@@ -1336,12 +1372,14 @@ class View3D extends PD.View {
       const box = { x0, y0, x1, y1, near: depthOf(o.x, o.y) - ext };
       mark(box, box.near);
       boxes[i] = box;
-    });
+    }
     // os objetos que ficam transparentes (as estantes)
     const propBox = [];
-    for (const p of this.props3d) {
+    const all = this._propBoxes();
+    for (let i = 0; i < this.props3d.length; i++) {
+      const p = this.props3d[i];
       if (!p.fades) continue;
-      const box = p.fl.box(cam, p.d, 0);
+      const box = all[i];
       const ext = p.d.x0 !== undefined ? Math.max(p.d.x1 - p.d.x0, p.d.y1 - p.d.y0) / 2 : p.d.r || 30;
       const near = depthOf(p.x, p.y) - ext;
       if (cands.length) mark(box, near);
@@ -1351,8 +1389,13 @@ class View3D extends PD.View {
     WINDOW.uWinCount.value = wins.length;
     wins.forEach((w, i) => WINDOW.uWin.value[i].set((w.x - cam.viewX) * dpr3, (H - (w.y - cam.viewY)) * dpr3, w.r * dpr3, w.depth));
     const covers = (box, near) => wins.some((w) => overlap(box, w.bb) && near < w.depth - 12);
-    T.rocks.forEach((r, i) => {
+    // as duas passadas da janela só com as pedras que estão abrindo (o shader separa em 0,02 = 6 de 255); sem nenhuma, no
+    // resto do tempo, quatro chamadas a menos
+    opening.length = 0;
+    for (let i = 0; i < n; i++) {
       const box = boxes[i];
+      // (a maior parte: ninguém atrás, e inteira)
+      if (!box && T.fades[i] === 0) continue;
       const target = box && covers(box, box.near) ? 1 : 0;
       const f = M.damp(T.fades[i], target, 10, dt);
       T.fades[i] = f < 0.005 ? 0 : f;
@@ -1361,18 +1404,33 @@ class View3D extends PD.View {
         data[i * 4] = v;
         changed = true;
       }
-    });
+      if (v >= 6) opening.push(i);
+    }
     if (changed) T.fadeTex.needsUpdate = true;
-    // as duas passadas da janela só quando alguma pedra está abrindo (o shader separa em 0,02 = 6 de 255): no resto do
-    // tempo, quatro chamadas a menos
-    let opening = false;
-    for (let i = 0; i < T.rocks.length && !opening; i++) opening = data[i * 4] >= 6;
-    for (let j = 2; j < T.rockMeshes.length; j++) T.rockMeshes[j].visible = opening;
+    T.setOpening(opening);
     for (const [p, box, near] of propBox) {
       const target = covers(box, near) ? 1 : 0;
       p.fade = M.damp(p.fade, target, 10, dt);
       if (p.fade < 0.005) p.fade = 0;
     }
+  }
+
+  /**
+   * O reflexo das luzes da noite na água (view.js): no 3D, só com água na tela. O 2.5D monta as faixas inteiras, apaga o
+   * que está na frente delas e só no fim recorta na água, e a água da Toca (o Poço da Luz) fica sempre fora da tela: saía
+   * uma tela vazia, a 1 a 1,7 ms por quadro no celular imitado (26/12).
+   */
+  _drawLightReflections(...args) {
+    if (!this.active3d || this._waterInView()) super._drawLightReflections(...args);
+  }
+  _waterInView() {
+    const { viewX, viewY, zoom, yaw, viewW, viewH } = this.cam;
+    const key = `${viewX}|${viewY}|${zoom}|${yaw}|${viewW}|${viewH}`;
+    const at = this._waterAt;
+    if (at && at.world === this.world && at.key === key) return at.on;
+    const on = waterOnScreen(PD.agua, this.world, (x, y) => this.toScreen(x / 100, y / 100, 0), viewW, viewH);
+    this._waterAt = { world: this.world, key, on };
+    return on;
   }
 
   /** O escuro do 2.5D (o mesmo código: _drawAtmosphere), numa textura que cada material aplica no seu ponto. */
@@ -1610,6 +1668,7 @@ class View3D extends PD.View {
         // do caldeirão, por cima do quadro dele: a colher mexendo o caldo, como no 2.5D. O quadro gravado de antes é
         // reaproveitado: ninguém mais olha para ele)
         b.frame = captureCreature(PD, c, this.cam.toCamera, b.frame);
+        if (b.frame.miss) throw new Error(`a gravação não entendeu ${b.frame.miss} coisa(s) do desenho`);
         b.update(b.frame, this._cauldronPull(c));
         b.group.visible = true;
         any = true;
@@ -1804,6 +1863,7 @@ class View3D extends PD.View {
     this.gl = this.glCanvas = this.scene = this.toca = this.boards = this.staticBoards = this.overlayBoards = this.figMats = this.paintMats = null;
     this.shadowRT = this.darkTex = this.decalTex = null;
     this.props3d = [];
+    this._rocksAt = this._boxesAt = null;
   }
 
   destroy() {

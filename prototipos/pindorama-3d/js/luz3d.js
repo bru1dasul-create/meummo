@@ -81,6 +81,24 @@ export function darkTint(atm, out = [0, 0, 0]) {
   return out;
 }
 
+/**
+ * Tem água na tela (`w` × `h` px)? Pela conta do próprio 2.5D (agua.js, `screenWater`), que pede a `toScreen(x, y)` (cm →
+ * px da tela) cada ponto da água que pode aparecer: vale a caixa de todos, com `margin` px de folga (a camada da noite é
+ * menor que a tela, e o último ponto dela passa um pouco da beirada). Na dúvida, tem.
+ */
+export function waterOnScreen(agua, world, toScreen, w, h, margin = 16) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  agua.screenWater(world, (x, y) => {
+    const p = toScreen(x, y);
+    x0 = Math.min(x0, p.x);
+    y0 = Math.min(y0, p.y);
+    x1 = Math.max(x1, p.x);
+    y1 = Math.max(y1, p.y);
+    return p;
+  }, 1);
+  return x1 > -margin && x0 < w + margin && y1 > -margin && y0 < h + margin;
+}
+
 /** O tremor do fogo no tempo t (s): 1 ± 13% (o 9t é o das chamas do 2.5D, sul.js). */
 export function fireFlicker(t) {
   return 1 + 0.08 * Math.sin(9 * t) + 0.05 * Math.sin(23 * t + 1.3);

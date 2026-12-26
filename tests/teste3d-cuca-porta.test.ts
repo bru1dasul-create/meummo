@@ -434,6 +434,34 @@ describe('a Cuca antes da porta da Toca (view3d.js)', () => {
   });
 });
 
+describe('a Cuca que o 3D não entende', () => {
+  it('uma pintura nova que a gravação não sabe guardar devolve ela ao quadro do 2.5D, com um aviso só', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const c = cuca(), { v } = open({ creature: c });
+    const a = v.actors.get(CUCA_ID) as Actor;
+    const frame = () => v._updateBichos([{ actor: a, seen: true }]);
+    frame();
+    expect((v.bichos.get(CUCA_ID) as Body).group.visible).toBe(true);
+    expect((v as unknown as { _isBicho3d(a: Actor): boolean })._isBicho3d(a)).toBe(true);
+    // (amanhã alguém pinta um letreiro nela)
+    const own = c.parts;
+    c.parts = function (cam) {
+      const p = own.call(this, cam), g = p.groups[2], was = g.paint;
+      g.paint = (ctx, flash) => {
+        was.call(g, ctx, flash);
+        (ctx as CanvasRenderingContext2D).fillText('Cuca', 0, 0);
+      };
+      return p;
+    };
+    for (let i = 0; i < 5; i++) frame();
+    expect(v.bichos.has(CUCA_ID)).toBe(false);
+    expect((v as unknown as { _isBicho3d(a: Actor): boolean })._isBicho3d(a)).toBe(false);
+    expect(alive.size).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][1])).toContain('não entendeu 1 coisa');
+  });
+});
+
 describe('a Cuca de mentira (cucaPose e paintOnly)', () => {
   it('as três poses são as da luta, de verdade, e a gravação entende todas', () => {
     const boss = { mexendo: false, aviso: true, cantando: true };

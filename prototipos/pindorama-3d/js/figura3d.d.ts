@@ -16,6 +16,8 @@ export function setToonColors(m: THREE.ShaderMaterial, mat: Paint): void;
 export function inkMaterial(light: THREE.Vector3, opts?: Record<string, unknown>): THREE.ShaderMaterial;
 export function rigidFit(a: THREE.Vector3[], b: THREE.Vector3[]): { q: THREE.Quaternion; t: THREE.Vector3; err: number };
 export const FIT_TOL: number;
+export function gapsOf(pts: GamePoint[]): number[];
+export function apart(a: number[], b: number[], tol: number): boolean;
 export function tonesOf(mat: Paint): Uint8Array;
 export function mergedMaterials(light: THREE.Vector3): { toon: THREE.ShaderMaterial; ink: THREE.ShaderMaterial };
 export class Figure3D {

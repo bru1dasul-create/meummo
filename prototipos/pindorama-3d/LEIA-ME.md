@@ -57,8 +57,10 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
     risco, risco com contorno, brilho), com o volume dono dela, e `seq` guarda a ordem da pintura. Os detalhes vêm do
     ângulo da câmera do jogo; a mão da colher, da câmera de sempre. A ordem das partes (a saia, o braço de lá, o tronco, a
     colher, a cabeça) é a conta do 2.5D feita da câmera que grava: enquanto grava, o `PD.creatures.byDepth` é trocado por
-    ela. Com a câmera girada, `paintOrder` faz mais dois acertos: as notas da cantiga que passam atrás dela vão antes do
-    corpo, e, com a colher na mão do outro lado, os dois braços trocam de lugar.
+    ela. `paintOrder` faz mais dois acertos: as notas da cantiga que passam atrás dela vão antes do corpo (em qualquer
+    câmera: a única diferença de propósito do 2.5D, que as pinta por cima, apagadas) e, girando, com a colher na mão do
+    outro lado, os dois braços trocam de lugar. O que o desenho pinta de um jeito que ela não sabe guardar conta em
+    `frame.miss`, e a Cuca volta para o quadro do 2.5D em vez de perder o pedaço calada.
   - `js/bicho3d.js`: a malha (`Bicho3D`), montada na ordem da pintura, cada peça com o contorno dela antes. O volume vira
     casco 3D (guardado e encaixado de novo enquanto a forma não muda; o pequeno e redondo, um elipsoide), o braço e a
     colher viram tubos, e o detalhe vai até a casca do volume dele pela linha de visão (o lugar na tela é o do 2.5D; fora
@@ -67,7 +69,10 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
   - `js/pintura3d.js`: os dois materiais da malha (um programa só). A passada da cor confere a fundura com o resto do mundo
     e não escreve a dela: dentro da Cuca, quem o 2.5D pinta depois fica por cima. Logo depois, a passada do fundo escreve
     a fundura de verdade, para o que é desenhado depois dela. O contorno é uma cópia da peça, alargada na tela.
-  - `?cuca=cartaz` volta à Cuca em quadro (para comparar). Se a gravação der erro, aquela Cuca volta sozinha para o quadro.
+  - `js/casco3d.js`: o casco convexo de uma nuvem de pontos (`hullTris`), para os volumes da Cuca e as peças do Birim. São os
+    mesmos triângulos do `ConvexHull` do three, na mesma ordem, umas 5 vezes mais rápido e sem deixar lixo.
+  - `?cuca=cartaz` volta à Cuca em quadro (para comparar). Se a gravação der erro, ou não entender alguma coisa do desenho,
+    aquela Cuca volta sozinha para o quadro (e o console avisa uma vez).
 - Ligar a regra literal do escuro do 2.5D: `?escuro=igual`. Os números do 3D no jogo: `PD.view.stats3d()` (chamadas,
   triângulos, programas, memória das texturas, nível, tempos).
 - O preparo: na caverna, os desenhos compilam sem travar; com o herói a 15 m da Toca, o resto é feito em pedaços de até
@@ -82,6 +87,15 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
   2.5D ("Teste 3D: preparando…"); quem entra andando direto paga o pesado na porta ou dentro, com o "preparando…" (~1,2 s
   na simulação de um celular a 30 quadros por segundo). O 1º bloco do chão fino roda com o herói andando: no celular
   lento imitado, um quadro de ~24 ms ao chegar perto.
+- A Cuca antes da porta (26/12): a 1ª vez que ela é gravada e montada custa várias vezes o normal (o navegador só compila o
+  código depois de ele rodar bastante, e uma Cuca nova faz todos os cascos de uma vez), e isso caía na chegada da chefe.
+  Nas horas vagas do preparo (`idle`, em `prepRun`), a `CucaWarmup` grava e monta uma Cuca de mentira em 76 pedaços
+  pequenos, nas poses da luta (`CUCA_ROUNDS`), e depois a de verdade. Quem entra andando direto monta a de verdade no fim
+  do preparo, um pedaço por quadro.
+- Os cortes de 26/12, sem mudar um ponto da imagem: as passadas da janela das pedras só desenham as que estão abrindo
+  (`openingGeometry`), a sombra do fogo só é conferida onde ele chega, os objetos parados só sobem para a placa quando
+  mudam, girando só é pintado quem está na tela (`skip`), o reflexo da lua só é calculado com água na tela
+  (`waterOnScreen`), e o encaixe das peças do Birim que não tem como servir nem é tentado (`apart`).
 - `*.d.ts`: só os tipos, para os testes em TypeScript.
 - Fora daqui: `src/client/novo/teste3d.ts` (liga/desliga e carrega), `src/client/novo/arte3d.ts` (o pedaço que o
   navegador baixa só com o teste ligado) e a ligação no `engine.ts` (`enter()` e `createView`).
@@ -105,9 +119,11 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
 - Etapa 3: `tests/teste3d-cuca-igual.test.ts` (**a prova**: o 2.5D e a malha pintados numa tela de pontos e comparados ponto
   a ponto, em todas as poses, de todos os lados, girada e na luta inteira), `teste3d-cuca-gravacao` (a gravação entende o
   desenho inteiro, a ordem da pintura, os braços e as notas com a câmera girada, nada da Cuca nem do 2.5D muda),
-  `teste3d-cuca` (a malha: os cascos, os detalhes na casca, o contorno, o caldeirão, a chefe, o clarão, o sumir) e
-  `teste3d-cuca-leve` (o desempenho: nada vaza de um quadro para o outro e um quadro cria pouca memória). As ferramentas
-  dos quatro ficam em `teste3d-cuca-helpers.ts`.
+  `teste3d-cuca` (a malha: os cascos, os detalhes na casca, o contorno, o caldeirão, a chefe, o clarão, o sumir),
+  `teste3d-cuca-leve` (o desempenho: nada vaza de um quadro para o outro e um quadro cria pouca memória),
+  `teste3d-cuca-porta` (a Cuca aquecida e montada antes da porta, com o `view3d.js` de verdade; e a volta ao quadro quando a
+  gravação não entende o desenho) e `teste3d-casco` (o casco rápido é igual ao do three, ponto por ponto). As ferramentas
+  dos testes da Cuca ficam em `teste3d-cuca-helpers.ts`.
 - Se o mapa da Toca ou um desenho do 2.5D que o 3D usa mudar, os testes que dependem dele ficam "pulados" com o aviso
   "PEDIDO PARA [arte]": o check das outras frentes continua passando, e a [arte] acerta o 3D depois. As regras da
   própria [arte] não ficam puladas (pedras inventadas no abaixar; o alcance num mapa de mentira do tamanho do da

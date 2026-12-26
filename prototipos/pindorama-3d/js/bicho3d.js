@@ -803,6 +803,7 @@ export class Bicho3D {
     /** Quantos cascos foram refeitos (o total; para conferir: parada, quase nenhum). */
     this.rebuilds = 0;
     this.lastRebuilds = 0;
+    this._budget = 0;
     /** Quantos pontos do último quadro foram puxados para a frente do quadro do caldeirão (`pull`). */
     this.pulled = 0;
     this.uploads = 0;

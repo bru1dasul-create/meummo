@@ -1,11 +1,12 @@
-// O teste 3D (prototipos/pindorama-3d/, da [arte]), etapa 3, desempenho (26/12): o casco 3D dos volumes da Cuca
-// (casco3d.js). Ele dá os MESMOS triângulos, na mesma ordem, que o ConvexHull do three (o de antes, umas 5 vezes mais
-// lento): nas faces planas, outra diagonal muda o desenho (o puxão do caldeirão mexe a malha ponto a ponto).
+// O teste 3D (prototipos/pindorama-3d/, da [arte]), etapa 3, desempenho (26/12): o casco 3D dos volumes da Cuca e das
+// peças do herói (casco3d.js). Ele dá os MESMOS triângulos, na mesma ordem, que o ConvexHull do three (o de antes, umas 5
+// vezes mais lento): nas faces planas, outra diagonal muda o desenho (o puxão do caldeirão mexe a malha ponto a ponto).
 
-import { Vector3 } from 'three';
+import { IcosahedronGeometry, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { hullTris } from '../prototipos/pindorama-3d/js/casco3d.js';
+import { HULL_MAX, hullTris } from '../prototipos/pindorama-3d/js/casco3d.js';
 import type { Hull } from '../prototipos/pindorama-3d/js/casco3d.js';
+import { hullGeometry } from '../prototipos/pindorama-3d/js/figura3d.js';
 
 // (sem tipos, como o three: o nome num texto, para o TypeScript não procurar)
 const { ConvexHull } = await import('three/addons/math/ConvexHull.js' as string);
@@ -127,7 +128,42 @@ describe('o casco 3D rápido', () => {
       }
     }
     // (mais pontos do que cabem)
-    expect(hull(place(Array.from({ length: 1025 }, (): P3 => [r(), r(), r()]), r))).toBeNull();
+    expect(hull(place(Array.from({ length: HULL_MAX + 1 }, (): P3 => [r(), r(), r()]), r))).toBeNull();
+  });
+
+  it('as peças do herói (de 1 a 40 bolas, a perna da bermuda) saem com a mesma malha que o casco do three dava', () => {
+    const r = dice(40);
+    /** Os pontos de uma esfera de raio 1, sem repetir (como o figura3d.js). */
+    const sphere = (detail: number): P3[] => {
+      const at = new IcosahedronGeometry(1, detail).getAttribute('position'), seen = new Map<string, P3>();
+      for (let i = 0; i < at.count; i++) {
+        const p: P3 = [at.getX(i), at.getY(i), at.getZ(i)], key = p.map((v) => v.toFixed(4)).join();
+        if (!seen.has(key)) seen.set(key, p);
+      }
+      return [...seen.values()];
+    };
+    for (const [balls, detail] of [[1, 2], [2, 2], [3, 1], [6, 2], [12, 1], [40, 1], [40, 0]]) {
+      const unit = sphere(detail);
+      for (let k = 0; k < 4; k++) {
+        const ox = (r() - 0.5) * 8000, oy = (r() - 0.5) * 8000;
+        const B = Array.from({ length: balls }, (_, i) => {
+          const a = (i / balls) * TAU;
+          return { c: new Vector3(ox + 9 * Math.cos(a) + r(), 60 + 25 * r(), oy + 7 * Math.sin(a) + r()), r: 2 + 6 * r() };
+        });
+        const X = Float64Array.from(B.flatMap(({ c, r: s }) => unit.flatMap(([x, y, z]) => [x * s + c.x, y * s + c.y, z * s + c.z])));
+        const g = hullGeometry(B, detail)!, name = `${balls} bolas, nível ${detail}`;
+        const P = g.getAttribute('position').array, N = g.getAttribute('normal').array, I = [...g.index!.array];
+        // (cada ponto só uma vez, na ordem em que os triângulos usam)
+        expect(I.reduce((top, i) => (i > top + 1 ? Infinity : Math.max(top, i)), -1), name).toBe(P.length / 3 - 1);
+        const three = threeHull(X).tri;
+        expect(I.flatMap((i) => [...P.slice(i * 3, i * 3 + 3)]), name).toEqual(three.flatMap((p) => [...Float32Array.from(X.slice(p * 3, p * 3 + 3))]));
+        expect(I.flatMap((i) => [...N.slice(i * 3, i * 3 + 3)]), name).toEqual(three.flatMap((p) => unit[p % unit.length]));
+      }
+    }
+    // (bolas demais para o casco: a peça sai com menos pontos por bola, e não some)
+    const many = Array.from({ length: 60 }, (_, i) => ({ c: new Vector3(i, 2 * r(), 0), r: 5 }));
+    expect(60 * 42).toBeGreaterThan(HULL_MAX);
+    expect(hullGeometry(many, 1)!.index!.count).toBeGreaterThan(60);
   });
 
   it('só lê os n primeiros pontos, não mexe neles, e a resposta não depende das chamadas de antes', () => {

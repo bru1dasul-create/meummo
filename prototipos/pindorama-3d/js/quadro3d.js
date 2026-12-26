@@ -678,6 +678,8 @@ export class StaticBoards {
   /**
    * Um objeto: o mesmo `spec` do quadro comum (key, anchor, plane, box, paint, push, fade, shadowed) e `ground`: está de pé
    * no chão, e o que a pintura tem abaixo do pé (as pedras da frente da fogueira) fica deitado nele, em vez de afundar.
+   * Com `skip` (girando, fora da tela), ele guarda o lugar dele sem ser pintado; sai pintado quando vier sem `skip` (a
+   * câmera parou). `due`: está para aparecer (repinta também no meio do giro).
    */
   add(spec) {
     this.items.push(spec);
@@ -688,7 +690,8 @@ export class StaticBoards {
     let items = this.items.slice(0, ATLAS_MAX);
     const extra = this.items.slice(ATLAS_MAX);
     const keys = items.map((it) => it.key).join(';');
-    if (this.hold && keys === this.keys && this.dpr === dpr) {
+    const due = this.hold && items.some((it, i) => it.due && this.slots[i] && this.slots[i].blank);
+    if (this.hold && !due && keys === this.keys && this.dpr === dpr) {
       // a pintura de antes, cada caixa andando com o pé dela na tela (a imagem não sai do lugar em volta do pé)
       items = items.map((it, i) => {
         const sl = this.slots[i];
@@ -703,11 +706,14 @@ export class StaticBoards {
     return this._mesh(items, extra, B, cam);
   }
 
-  /** Repinta a tela se algo mudou (a câmera, a lista, o tamanho de algum). */
+  /** Repinta a tela se algo mudou (a câmera, a lista, o tamanho de algum); senão, pinta quem ficou por pintar no giro. */
   _paint(items, keys, dpr, cam) {
     const sizes = items.map((it) => ({ w: Math.max(1, Math.ceil((it.box.x1 - it.box.x0) * dpr)), h: Math.max(1, Math.ceil((it.box.y1 - it.box.y0) * dpr)) }));
     const sig = `${this.stamp}|${dpr}|` + items.map((it, i) => `${it.key}:${it.box.x0.toFixed(1)},${it.box.y0.toFixed(1)},${sizes[i].w}x${sizes[i].h}`).join(';');
+    const ctx = this.ctx;
+    let changed = false;
     if (sig !== this.sig) {
+      changed = true;
       this.sig = sig;
       this.keys = keys;
       this.dpr = dpr;
@@ -717,33 +723,38 @@ export class StaticBoards {
         this.canvas.height = H;
         this._fitTexture();
       }
-      const ctx = this.ctx;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       this.slots = items.map((it, i) => {
         const p = at[i];
         if (!p) return null;
         const { w, h } = sizes[i];
-        ctx.save();
-        ctx.beginPath();
-        // (1 ponto além do lugar, dentro da borda: na beirada do quadro, o filtro lê a continuação da pintura e não o
-        // transparente da borda. Sem isso, a emenda das duas partes de trás do efeito saía uma linha mais apagada, piscando
-        // andando: 4ª revisão, 23/12. Vizinhos não se encostam: a borda é de ATLAS_PAD = 2)
-        ctx.rect(p.x - 1, p.y - 1, w + 2, h + 2);
-        ctx.clip();
-        ctx.setTransform(dpr, 0, 0, dpr, p.x - it.box.x0 * dpr, p.y - it.box.y0 * dpr);
-        ctx.globalAlpha = 1;
-        try {
-          it.paint(ctx);
-        } finally {
-          ctx.restore();
-        }
-        this.painted++;
         // (a tela sobe virada: a linha de cima dela é o v = 1; a caixa e o pé na tela, para a pintura ficar enquanto gira)
-        return { u0: p.x / W, u1: (p.x + w) / W, v0: 1 - (p.y + h) / H, v1: 1 - p.y / H, box: { ...it.box }, fs: cam.p(it.anchor) };
+        return { u0: p.x / W, u1: (p.x + w) / W, v0: 1 - (p.y + h) / H, v1: 1 - p.y / H, box: { ...it.box }, fs: cam.p(it.anchor), x: p.x, y: p.y, w, h, blank: true };
       });
-      this.tex.needsUpdate = true;
     }
+    items.forEach((it, i) => {
+      const sl = this.slots[i];
+      if (!sl || !sl.blank || it.skip) return;
+      sl.blank = false;
+      ctx.save();
+      ctx.beginPath();
+      // (1 ponto além do lugar, dentro da borda: na beirada do quadro, o filtro lê a continuação da pintura e não o
+      // transparente da borda. Sem isso, a emenda das duas partes de trás do efeito saía uma linha mais apagada, piscando
+      // andando: 4ª revisão, 23/12. Vizinhos não se encostam: a borda é de ATLAS_PAD = 2)
+      ctx.rect(sl.x - 1, sl.y - 1, sl.w + 2, sl.h + 2);
+      ctx.clip();
+      ctx.setTransform(dpr, 0, 0, dpr, sl.x - it.box.x0 * dpr, sl.y - it.box.y0 * dpr);
+      ctx.globalAlpha = 1;
+      try {
+        it.paint(ctx);
+      } finally {
+        ctx.restore();
+      }
+      this.painted++;
+      changed = true;
+    });
+    if (changed) this.tex.needsUpdate = true;
   }
 
   /**
@@ -756,6 +767,14 @@ export class StaticBoards {
     const g = this.geometry;
     const pos = g.attributes.position.array, uv = g.attributes.uv.array;
     const nor = g.attributes.aNormal.array, rig = g.attributes.aRight.array, fs = g.attributes.aFadeShadow.array;
+    // (só sobe de novo o que mudou: parado, os objetos da Toca dão a mesma malha em todo quadro)
+    const moved = new Set();
+    const put = (list, at, v) => {
+      const f = Math.fround(v);
+      if (list[at] === f) return;
+      list[at] = f;
+      moved.add(list);
+    };
     let k = 0;
     // (os quatro cantos: embaixo à esquerda, embaixo à direita, em cima à esquerda, em cima à direita)
     const quad = (it, sl, v0, v1) => {
@@ -763,19 +782,19 @@ export class StaticBoards {
       for (let j = 0; j < 4; j++) {
         const o3 = 12 * k + 3 * j, o2 = 8 * k + 2 * j;
         const ex = j & 1, ey = j >> 1;
-        pos[o3] = C.x + X.x * ex + Y.x * ey;
-        pos[o3 + 1] = C.y + X.y * ex + Y.y * ey;
-        pos[o3 + 2] = C.z + X.z * ex + Y.z * ey;
-        uv[o2] = ex ? sl.u1 : sl.u0;
-        uv[o2 + 1] = ey ? v1 : v0;
-        nor[o3] = N.x;
-        nor[o3 + 1] = N.y;
-        nor[o3 + 2] = N.z;
-        rig[o3] = R.x;
-        rig[o3 + 1] = R.y;
-        rig[o3 + 2] = R.z;
-        fs[o2] = fade;
-        fs[o2 + 1] = shade;
+        put(pos, o3, C.x + X.x * ex + Y.x * ey);
+        put(pos, o3 + 1, C.y + X.y * ex + Y.y * ey);
+        put(pos, o3 + 2, C.z + X.z * ex + Y.z * ey);
+        put(uv, o2, ex ? sl.u1 : sl.u0);
+        put(uv, o2 + 1, ey ? v1 : v0);
+        put(nor, o3, N.x);
+        put(nor, o3 + 1, N.y);
+        put(nor, o3 + 2, N.z);
+        put(rig, o3, R.x);
+        put(rig, o3 + 1, R.y);
+        put(rig, o3 + 2, R.z);
+        put(fs, o2, fade);
+        put(fs, o2 + 1, shade);
       }
       k++;
     };
@@ -805,7 +824,8 @@ export class StaticBoards {
     });
     for (const name of ATLAS_ATTRS) {
       const a = g.attributes[name];
-      a.clearUpdateRanges();
+      if (!moved.has(a.array)) continue;
+      // (e só a parte usada; sem limpar o que ficou por subir de um quadro que não foi desenhado)
       a.addUpdateRange(0, k * 4 * a.itemSize);
       a.needsUpdate = true;
     }

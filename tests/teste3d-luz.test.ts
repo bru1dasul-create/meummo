@@ -7,7 +7,7 @@
 // mostram o que a conta faz.
 
 import { describe, expect, it } from 'vitest';
-import { LIGHT, LIGHT_GLSL, MAX_GROUPS, MAX_SPHERES, darkTint, fireFall, fireFlicker } from '../prototipos/pindorama-3d/js/luz3d.js';
+import { LIGHT, LIGHT_GLSL, MAX_GROUPS, MAX_SPHERES, darkTint, fireFall, fireFlicker, waterOnScreen } from '../prototipos/pindorama-3d/js/luz3d.js';
 
 const flat = (s: string) => s.replace(/\s+/g, ' ');
 type V3 = [number, number, number];
@@ -166,5 +166,36 @@ describe('o escuro do 2.5D no 3D', () => {
     expect(LIGHT.uSph.value.length).toBe(MAX_SPHERES);
     expect(LIGHT.uGrp.value.length).toBe(MAX_GROUPS);
     expect(LIGHT.uGrpIdx.value.length).toBe(MAX_GROUPS);
+  });
+});
+
+// O reflexo das luzes da noite só existe em cima da água, mas o 2.5D monta as faixas inteiras e recorta no fim. Na Toca a
+// água nunca está na tela: essa conta diz isso antes (1 a 1,7 ms por quadro no celular imitado, 26/12).
+describe('tem água na tela?', () => {
+  // uma água de mentira: os pontos dela em cm; a tela de 800 × 400 px, 0,5 px por cm, com o canto em `at`
+  const agua = (pts: [number, number][]) => ({
+    screenWater: (_: null, toScreen: (x: number, y: number) => { x: number; y: number }) => {
+      for (const [x, y] of pts) toScreen(x, y);
+      return pts.length ? {} : null;
+    },
+  });
+  const pool: [number, number][] = [[0, 0], [600, 0], [600, 300], [0, 300]];
+  const see = (pts: [number, number][], at: { x: number; y: number }) => waterOnScreen(agua(pts), null, (x, y) => ({ x: x * 0.5 - at.x, y: y * 0.5 - at.y }), 800, 400);
+
+  it('sem água por perto, não', () => {
+    expect(see([], { x: 0, y: 0 })).toBe(false);
+  });
+
+  it('com água na tela, encostando nela ou em volta dela toda, sim', () => {
+    expect(see(pool, { x: 0, y: 0 })).toBe(true);
+    expect(see(pool, { x: 290, y: 140 })).toBe(true);
+    expect(see(pool, { x: -790, y: -390 })).toBe(true);
+    // (o lago maior que a tela, com nenhum ponto dentro dela)
+    expect(see([[-9000, -9000], [9000, -9000], [9000, 9000], [-9000, 9000]], { x: 0, y: 0 })).toBe(true);
+  });
+
+  it('com a água toda para fora de qualquer lado, não; a menos de 16 px, ainda sim', () => {
+    for (const at of [{ x: 320, y: 0 }, { x: -820, y: 0 }, { x: 0, y: 170 }, { x: 0, y: -420 }]) expect(see(pool, at)).toBe(false);
+    for (const at of [{ x: 310, y: 0 }, { x: -810, y: 0 }, { x: 0, y: 160 }, { x: 0, y: -410 }]) expect(see(pool, at)).toBe(true);
   });
 });

@@ -17,6 +17,9 @@ type BoardSpec = {
   order?: number;
   fade?: number;
   shadowed?: boolean;
+  /** (só na tela dos objetos) guarda o lugar sem pintar; e precisa estar pintado já */
+  skip?: boolean;
+  due?: boolean;
 };
 /** A câmera do 2.5D, no que os quadros usam. */
 type BoardCam = { zoom: number; sinP: number; p(pt: { x: number; y: number; z?: number }): { x: number; y: number } };
