@@ -1510,7 +1510,7 @@ noite e dia (lendas da noite), montarias, casas de jogadores.
       "Passou na Parada 2"); ele escolheu a etapa 3: a Cuca em 3D.
     - [x] **[arte]** Etapa 3: a Cuca em 3D (a escolha do dono em 23/12: "Cuca em 3D") e a página de comparação. A
       **prévia** (o corpo com o rosto básico, mexendo o caldo) foi para a `main` em 26/12, com o "segue" do dono. O
-      resto, entregue em 29/12 na ordem combinada: **(1) o desempenho no celular:** a Cuca gasta 3,5 vezes menos por
+      resto, entregue em 29/12 (na `main` no mesmo dia) na ordem combinada: **(1) o desempenho no celular:** a Cuca gasta 3,5 vezes menos por
       quadro que a prévia (de 6,6 para 1,9 ms no celular emulado), e o quadro inteiro, 32% menos; **(2) o visual que
       tinha ficado para depois:** cabelo, crochê, clarão do golpe, sumir e aparecer aos poucos, brilho dos olhos e da
       colher, notas e faíscas, tudo na ordem da pintura do 2.5D: na câmera de sempre a diferença é de 0,17% dos pontos

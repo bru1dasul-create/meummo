@@ -26,14 +26,21 @@
     return u === undefined ? new OwnAudio() : new OwnAudio(rel(u));
   };
   const say = (m) => window.parent !== window && window.parent.postMessage({ pindorama: 1, ...m }, '*');
-  const oops = (texto) => {
+  // (no Safari e no Firefox o stack vem sem o motivo: aí ele vai antes, senão a página só mostraria endereços)
+  const why = (e) => {
+    const reason = String((e && e.message) || e),
+      stack = String((e && e.stack) || '');
+    return stack.includes(reason) ? stack : `${reason}\n${stack}`.trim();
+  };
+  const oops = (e) => {
+    const texto = why(e).slice(0, 1200);
     console.warn('página:', texto);
-    say({ k: 'erro', texto: String(texto).slice(0, 1200) });
+    say({ k: 'erro', texto });
   };
   addEventListener('error', (e) =>
     oops(`${e.message} (${String(e.filename).replace(/^.*\//, '')}:${e.lineno}:${e.colno})`),
   );
-  addEventListener('unhandledrejection', (e) => oops((e.reason && e.reason.stack) || e.reason));
+  addEventListener('unhandledrejection', (e) => oops(e.reason));
 
   const opts = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
 
@@ -242,6 +249,8 @@
     );
     if (opts['3d'] !== undefined) {
       say({ k: 'passo', texto: 'preparando o 3D' });
+      // (sem placa de vídeo, ou sem memória para mais uma tela, o jogo já abriu em 2.5D: não adianta esperar)
+      if (!PD.View3D || !(PD.view instanceof PD.View3D)) throw new Error('este aparelho não abre o 3D');
       await until(() => PD.view.active3d || PD.view.broken, 90000, 'o 3D');
       if (PD.view.broken) throw new Error('o 3D não ligou neste aparelho');
     }
@@ -252,7 +261,7 @@
   }
   // ---------------------------------------------------------------- a luta sozinha, medindo cada quadro
   const raf = window.requestAnimationFrame.bind(window);
-  const M = { on: false, last: 0, gaps: [], work: 0, tex: 0 };
+  const M = { on: false, last: 0, gaps: [], work: 0, tex: 0, fell: false };
   // (o tempo de subir as telas pintadas para a placa: acima de uns 2 ms por quadro, o navegador as pinta no processador)
   const GL = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
   if (GL)
@@ -322,18 +331,22 @@
     M.work = 0;
     M.tex = 0;
     M.last = 0;
+    M.fell = false;
     M.on = true;
     const tick = (t) => {
       if (!M.on) return;
       if (M.last) M.gaps.push(t - M.last);
       M.last = t;
+      if (opts['3d'] !== undefined && !PD.view.active3d) M.fell = true;
       raf(tick);
     };
     raf(tick);
     await running;
     M.on = false;
     document.removeEventListener('visibilitychange', onHide);
-    if (hidden || M.gaps.length < 20) throw new Error('a medição foi interrompida (a página saiu da tela)');
+    if (hidden || M.gaps.length < 20) throw new Error('a página saiu da tela no meio da medida');
+    // (o 3D que quebra volta sozinho para o 2.5D: os quadros contados já não seriam dele)
+    if (M.fell) throw new Error('o 3D parou no meio e o jogo voltou para o 2.5D');
     const g = M.gaps.slice().sort((a, b) => a - b),
       total = g.reduce((s, x) => s + x, 0),
       v = PD.view,
@@ -355,6 +368,8 @@
       fpsLento: n1(1000 / g[Math.floor(g.length * 0.95)]),
       pior: Math.round(g[g.length - 1]),
       abaixoDe30: n1((100 * g.filter((x) => x > 34.5).length) / g.length),
+      // (quase todo quadro com 1/30 de segundo, nem mais nem menos: o ritmo de quem está preso em 30)
+      travado: g.filter((x) => x > 30 && x < 37).length > 0.8 * g.length,
       trabalho: n1(M.work / g.length),
       nivel: st ? st.nivel : '',
       nitidez: st ? n1(st.dpr) : 0,
@@ -370,6 +385,6 @@
   }
   window.__bolso = { fight, measure, enter, until, sleep, say, cuca, worker, opts, freeze };
   addEventListener('DOMContentLoaded', () => {
-    enter().catch((e) => oops(e.stack || e));
+    enter().catch(oops);
   });
 })();

@@ -28,6 +28,11 @@ type In =
   | { k: 'pausa'; parado: boolean }
   | { k: 'lugar'; x: number; y: number };
 const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
+/** O erro em texto (no Safari e no Firefox o stack vem sem o motivo: aí ele vai antes). */
+const why = (e: unknown) => {
+  const { message, stack = '' } = e instanceof Error ? e : new Error(String(e));
+  return stack.includes(message) ? stack : `${message}\n${stack}`;
+};
 
 /** Os personagens, só na memória. Quem entra já é um Caçador da Floresta de nível 10, com o Arco de Bambu, na Toca. */
 class Memory {
@@ -135,7 +140,7 @@ function start(files: Record<string, string>): void {
     try {
       realm!.tick();
     } catch (e) {
-      post({ k: 'erro', texto: String((e as Error).stack ?? e) });
+      post({ k: 'erro', texto: why(e) });
     }
   }, TICK_MS);
 }
@@ -186,6 +191,6 @@ self.onmessage = (event: MessageEvent<In>) => {
       realm!.announce({ t: 'time', at: Math.round(dayNight.position()) });
     }
   } catch (e) {
-    post({ k: 'erro', texto: String((e as Error).stack ?? e) });
+    post({ k: 'erro', texto: why(e) });
   }
 };

@@ -89,8 +89,8 @@ const NEEDS: Record<string, string[]> = {
     'return [K * z, K * this.sinP * z, -K * z, K * this.sinP * z, ox * s, oy * s];',
     'PD.IsoCamera = IsoCamera;',
   ],
-  // a lista dos objetos do mundo (toca3d.js: as sombras do sol no chão do 3D saem dela)
-  'prototipos/pindorama-25d/js/world/world.js': ['this.props = '],
+  // a lista dos objetos do mundo (toca3d.js: as sombras do sol no chão do 3D saem dela) e a poeira do pé (view3d.js)
+  'prototipos/pindorama-25d/js/world/world.js': ['this.props = ', 'this.particles = []', "kind: 'poeira'", '    _drawParticle(ctx, p) {'],
   // o chão (chao3d.js): o pintor do 2.5D pinta visto de cima, e as sombras do sol saem na cor dele numa máscara à parte
   'prototipos/pindorama-25d/js/world/ground.js': [
     'Ground.prototype._paintShapes = function (ctx, view)',

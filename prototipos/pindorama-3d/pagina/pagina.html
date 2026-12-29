@@ -618,8 +618,8 @@
         </div>
         <div id="result" aria-live="polite" style="display: grid; gap: 22px"></div>
         <p class="small">
-          O resultado fica guardado nesta página, para o Claude ler: os quadros por segundo, o tamanho da tela, o
-          navegador e o nome do chip de vídeo. Nada mais.
+          O resultado fica guardado nesta página, para o Claude ler: os números da medida, a hora, o tamanho da tela, o
+          navegador, o chip de vídeo e os núcleos do processador. Se o jogo der erro, o texto do erro também.
         </p>
       </div>
     </section>
@@ -653,7 +653,7 @@
             </div>
           </li>
           <li>
-            <time>19 a 23/12</time>
+            <time>22 e 23/12</time>
             <div>
               <h3>Etapa 2: a Toca</h3>
               <p>Chão, 44 pedras e objetos; o fogo do caldeirão que ilumina e faz sombra; o escuro e a névoa.</p>
@@ -935,6 +935,12 @@
           tela: `${screen.width}x${screen.height} ${Math.round(devicePixelRatio * 100) / 100}x`,
           nucleos: navigator.hardwareConcurrency || 0,
         });
+        /** O motivo do erro, sem a lista de endereços que vem embaixo dele. */
+        const reason = (text) =>
+          String(text)
+            .split('\n')[0]
+            .replace(/^Error: /, '')
+            .slice(0, 200);
         let reports = 0;
         const report = (where, text) => {
           if (reports++ < 6) keep('erros', { onde: where, texto: String(text).slice(0, 1500), ...device() });
@@ -947,8 +953,17 @@
         const weight = { '2d': 8.5, '3d': 9.1 };
         let running = null;
         $('weight').textContent = br(Math.round(weight['3d']));
-        const openGame = (mode, extra, onMessage) => {
-          running = { mode, extra, onMessage };
+        /** Troca o que a moldura mostra sem deixar rastro no "voltar" do celular (com `src`, cada troca deixava um). */
+        const show = (url) => gameFrame.contentWindow.location.replace(new URL(url, document.baseURI).href);
+        const isEmpty = () => {
+          try {
+            return gameFrame.contentWindow.location.href === 'about:blank';
+          } catch {
+            return false;
+          }
+        };
+        const openGame = async (mode, extra, onMessage) => {
+          const mine = (running = { mode, extra, onMessage });
           stage.hidden = false;
           document.documentElement.style.overflow = 'hidden';
           $('loading').hidden = false;
@@ -956,21 +971,23 @@
           $('progress').value = 0;
           $('step').textContent = 'Carregando o jogo';
           $('downloaded').textContent = '';
-          gameFrame.src = 'about:blank';
-          // (a pausa: o jogo de antes solta a memória do vídeo antes de o outro abrir)
-          setTimeout(() => {
-            if (running && running.onMessage === onMessage) {
-              gameFrame.src = `jogo/index.html#${mode}${extra}`;
-              gameFrame.focus();
-            }
-          }, 60);
+          show('about:blank');
+          // (o jogo de antes tem de sair primeiro: solta a memória do vídeo, e sem isso só o # do endereço mudaria)
+          for (let i = 0; i < 50; i++) {
+            await wait(60);
+            if (running !== mine) return;
+            if (isEmpty()) break;
+          }
+          mine.live = true;
+          show(`jogo/index.html#${mode}${extra}`);
+          gameFrame.focus();
         };
         const closeGame = () => {
           const a = running;
           running = null;
           stage.hidden = true;
           document.documentElement.style.overflow = '';
-          gameFrame.src = 'about:blank';
+          show('about:blank');
           try {
             if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
           } catch {}
@@ -995,7 +1012,8 @@
         };
         addEventListener('message', (e) => {
           const m = e.data;
-          if (!running || !m || m.pindorama !== 1 || e.source !== gameFrame.contentWindow) return;
+          // (`live`: um recado atrasado do jogo que acabou de fechar não conta para o seguinte)
+          if (!running || !running.live || !m || m.pindorama !== 1 || e.source !== gameFrame.contentWindow) return;
           if (m.k === 'baixou') {
             const t = weight[running.mode];
             $('progress').value = Math.min(97, (100 * m.mb) / t);
@@ -1011,12 +1029,14 @@
         const play = (mode) => {
           let ready = false;
           openGame(mode, '&fps', (m) => {
+            // ("passo" é o começo de cada carga, também no recomeçar)
+            if (m.k === 'passo') ready = false;
             if (m.k === 'pronto') ready = true;
             if (m.k !== 'erro') return;
             report('jogando em ' + mode, m.texto);
             if (!ready) {
-              $('step').textContent = 'O jogo não abriu neste aparelho. O erro já ficou anotado para o Claude.';
-              $('downloaded').textContent = String(m.texto).slice(0, 160);
+              $('step').textContent = 'O jogo não abriu neste aparelho. Mande uma foto desta tela no chat.';
+              $('downloaded').textContent = reason(m.texto);
             }
           });
           fullScreen();
@@ -1073,7 +1093,7 @@
               } else if (m.k === 'medida') finish(resolve, m.medida);
               else if (m.k === 'erro') {
                 report('medindo em ' + mode, m.texto);
-                finish(reject, new Error(String(m.texto).slice(0, 200)));
+                finish(reject, new Error(reason(m.texto)));
               }
             });
             running.giveUp = () => finish(reject, new Error('parou no meio'));
@@ -1087,6 +1107,19 @@
           l.append(el('span', name), t);
           return l;
         };
+        /** A resposta à pergunta da seção, pela régua combinada: 30 quadros por segundo. */
+        const verdict = (a, b) => {
+          const rate = `o 3D faz ${br(b.fps, 1)} quadros por segundo neste aparelho`,
+            loss = Math.round(100 * (1 - b.fps / a.fps));
+          // (o 2.5D tinha folga e parou em 30: o navegador segura os dois, e a medida não mostra até onde o 3D vai)
+          if (a.travado && a.trabalho < 14)
+            return 'Ainda não dá para saber: até o 2.5D parou em 30 quadros por segundo, sinal de que o navegador está segurando os dois. Desligue a economia de bateria e meça de novo, tocando no jogo quando cada versão abrir.';
+          if (b.fps < 29) return `Não passou: ${rate}.`;
+          if (b.fps < 30) return `No limite: ${rate}, colado na meta de 30.`;
+          if (loss > 5) return `Passou: ${rate}, ${loss}% a menos que o 2.5D.`;
+          if (loss < -5) return `Passou: ${rate}, ${-loss}% a mais que o 2.5D.`;
+          return `Passou: ${rate}, empatado com o 2.5D.`;
+        };
         const showResult = (r) => {
           const R = $('result'),
             a = r.m2d,
@@ -1096,18 +1129,7 @@
           box.style.setProperty('--m', String((0.78 * 30) / max));
           const goal = el('span', undefined, 'goal');
           goal.append(el('span', 'meta: 30'));
-          box.append(bar('2.5D', a.fps, max, '', 0), bar('3D', b.fps, max, 'accent', 0), goal);
-          const passed = b.fps >= 30,
-            loss = Math.round(100 * (1 - b.fps / a.fps));
-          const v = el(
-            'p',
-            passed
-              ? loss <= 5
-                ? 'Passou: o 3D fica acima de 30 e empata com o 2.5D neste aparelho.'
-                : `Passou de 30, mas o 3D roda ${loss}% mais devagar que o 2.5D neste aparelho.`
-              : `Não passou: o 3D fica em ${br(b.fps)} quadros por segundo neste aparelho.`,
-            'verdict',
-          );
+          box.append(bar('2.5D', a.fps, max, '', 1), bar('3D', b.fps, max, 'accent', 1), goal);
           const T = el('table'),
             h = T.createTHead().insertRow(),
             c = T.createTBody();
@@ -1128,7 +1150,7 @@
             l.append(el('td', n), el('td', x), el('td', y));
           }
           R.replaceChildren(
-            v,
+            el('p', verdict(a, b), 'verdict'),
             el('h3', 'Quadros por segundo na luta'),
             box,
             T,
@@ -1140,6 +1162,11 @@
           );
           $('copy').hidden = false;
           last = r;
+        };
+        const remember = (r) => {
+          try {
+            localStorage.setItem('pindorama:medida', JSON.stringify(r));
+          } catch {}
         };
         $('measure').addEventListener('click', async () => {
           if (measuring) return;
@@ -1154,11 +1181,12 @@
             const r = { m2d, m3d, quando: new Date().toLocaleString('pt-BR') };
             closeGame();
             showResult(r);
-            r.guardado = await keep('medidas', { m2d, m3d, ...device() });
+            remember(r);
+            // (o banco pode não responder nunca: aí a página avisa, em vez de ficar presa)
+            const kept = keep('medidas', { m2d, m3d, ...device() });
+            r.guardado = await Promise.race([kept, wait(20000).then(() => false)]);
             showResult(r);
-            try {
-              localStorage.setItem('pindorama:medida', JSON.stringify(r));
-            } catch {}
+            remember(r);
           } catch (e) {
             closeGame();
             $('result').replaceChildren(
@@ -1166,7 +1194,7 @@
                 'p',
                 e.message === 'parou no meio'
                   ? 'Você saiu antes do fim. Para medir, deixe o jogo lutar até ele fechar sozinho.'
-                  : `Não deu para medir: ${e.message}. Tente de novo com a tela ligada.`,
+                  : `Não deu para medir: ${e.message}. Tente de novo com a tela ligada; se repetir, mande uma foto desta tela no chat.`,
                 'warning',
               ),
             );

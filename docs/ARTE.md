@@ -5,8 +5,9 @@
 > **[arte]**) e `docs/ARQUITETURA.md` (seção "Personagem em camadas").
 
 ## AGORA (29/12) — LEIA PRIMEIRO: onde estamos e o que vem
-- **Teste 3D, etapa 3: pronta (29/12).** O dono escolheu "Cuca em 3D" (23/12) e deu o "segue" da prévia (26/12), com a
-  ordem: primeiro o desempenho no celular, depois o visual que tinha ficado para depois, por fim a página de comparação.
+- **Teste 3D, etapa 3: pronta e na main (29/12, "Juntar na main").** O dono escolheu "Cuca em 3D" (23/12) e deu o
+  "segue" da prévia (26/12), com a ordem: primeiro o desempenho no celular, depois o visual que tinha ficado para depois,
+  por fim a página de comparação.
   Os três estão feitos: a Cuca 3D gasta 3,5 vezes menos por quadro que a prévia, é igual à do 2.5D na câmera de sempre
   (0,17% de diferença no pior caso, com teste) e inteira de todos os lados (seção "Teste 3D, etapa 3" logo abaixo).
 - **O que falta é a resposta do dono à Parada 3:** "vendo a página de comparação e jogando no seu celular a luta de noite
@@ -16,7 +17,10 @@
   novo passa a custar mais). O meio-termo, também na página: ligar o 3D para todos só na luta da Cuca (falta a pintura fina
   do herói: tatuagens, cordão e a estampa da bermuda).
 - **O número que decide** é o de quadros por segundo no celular do dono: o botão "Medir neste aparelho" da página mede, o
-  resultado fica guardado lá, e o chat lê (`db_list`, gavetas `medidas` e `erros`; o link da página está no chat).
+  resultado fica guardado lá, e o chat lê (`db_list`, gavetas `medidas` e `erros`). A página se chama "Cuca: 2.5D ou 3D"
+  e só o dono abre: https://claude.ai/artifact/Hckz5oFjvt9CcDHCAq9PTB (o `get_artifact` com o link dá o `slug` que o
+  `db_list` pede). Com `travado: true` no `m2d` e pouco `trabalho`, o navegador segurou os dois em 30 e a medida não
+  decide. O 2.5D vem sempre antes: se o 3D ficar por pouco abaixo de 30, medir de novo com o aparelho frio.
 - **Se a resposta for "fica o 2.5D":** marcar no roteiro e voltar às ideias da seção "Antes (26/11)". **Se for "3D":** só
   planejar, em etapas pequenas; o próximo peso a tirar é o herói (24,7 mil triângulos).
 - **A Parada 1** (o Birim 3D é mais bonito?) ficou sem resposta formal: o dono mandou seguir para a etapa 2.
@@ -24,7 +28,7 @@
   `src/client/novo/arte3d.ts`, `teste3d.ts` e a ligação do `#3d` no `engine.ts` (só no `enter()` e no `createView`).
 - **O resto como em 26/11** (seção "Antes (26/11)" abaixo): a Cuca inteira na main; ideias esperando o "pode".
 
-## Teste 3D, etapa 3: a Cuca em 3D (23 a 29/12; o dono: "Cuca em 3D" e "Segue"; a prévia na main em 26/12)
+## Teste 3D, etapa 3: a Cuca em 3D (23 a 29/12; o dono: "Cuca em 3D" e "Segue"; a prévia na main em 26/12, e o resto em 29/12)
 - **O que é:** a Cuca da Toca em 3D no lugar do quadro pintado pelo 2.5D, sem mexer no `cuca.js`. A cada quadro do jogo:
   (1) `gravacao3d.js` roda o desenho 2.5D dela inteiro com uma câmera que grava cada ponto junto com o ponto 3D de onde
   veio e um canvas de mentira: cada coisa que seria pintada vira uma peça (o volume, o braço, o risco, a elipse, o
@@ -62,8 +66,9 @@
   ponto a ponto: a cor de cada um tem de aparecer no outro a menos de 1,8 cm dali. Em 11 poses (parada, mexendo, aviso,
   cantando, caída, chefe, falando, acordando, levantando, sumindo e apanhando) × 8 lados, a maior diferença é 0,17% dos
   pontos; com a câmera girada, 0,11%; na luta inteira, 0,16% (o normal é 0,03 a 0,08%). O teste também confere que a
-  comparação vê defeito: uma parte fora da ordem dá 16%, uma peça a menos 8%, o contorno sumido 0,6%. Mexeu na Cuca 2.5D
-  ou no 3D? É este teste que diz se os dois ainda são iguais.
+  comparação vê defeito: uma parte fora da ordem dá 8%, uma peça a menos 0,6%, o contorno sumido 16%. Mexeu na Cuca 2.5D
+  ou no 3D? Rode todos os `teste3d-cuca*`: este vê a forma, a ordem e o contorno; as peças pequenas (olho, dente, garra,
+  colar) quem confere é o `-cores`.
 - **A boca do caldeirão:** o caldeirão é um quadro em pé; o que está dentro da boca precisa passar para a frente dele,
   só na profundidade (o atributo `aPull`, somado depois da câmera: o lugar na tela e a luz não mudam), numa fatia fina e
   na mesma ordem. Vai a colher inteira com a mão (`frame.tool`: o cabo só tem pontos nas pontas, e puxar uma só cortava
@@ -116,7 +121,7 @@
 - **O resto do 3D também ficou mais leve (sem a Cuca, de noite, 4 vezes mais lento):** parado, de 10,2 para 9,4 ms;
   girando, de 23,7 para 20,6; andando, de 24,6 para 22,9; os triângulos, de 70 para 45 mil; a sombra do fogo faz 2,5
   vezes menos conta. Conferido com 618 fotos antes e depois: todas iguais, ponto por ponto.
-- **A página de comparação:** `prototipos/pindorama-3d/pagina/`, publicada só para o dono (o link fica no chat): as
+- **A página de comparação:** `prototipos/pindorama-3d/pagina/`, que só o dono abre (o link está no "AGORA"): as
   mesmas cenas em 2.5D e em 3D com o jogo congelado no mesmo instante, a volta da câmera, a luta jogável nas duas
   versões, o botão que mede os quadros por segundo no aparelho de quem abriu (o resultado fica guardado na página, e o
   chat lê), o custo de cada etapa e a recomendação. A luta roda inteira dentro do navegador: o servidor do jogo
@@ -125,6 +130,8 @@
   **O claude.ai só entrega os tipos de arquivo que conhece:** o `.tmj` dos mapas dava erro 415 e a luta não abria (visto
   só no visor que imita o claude.ai, a skill `artifact-emulator`; no servidor de teste passava). Os mapas vão como
   `.tmj.json`, e o `serve.mjs` agora recusa igual. Antes de mandar um link com o jogo, conferir sempre nesse visor.
+  **A medida só vale inteira** (da revisão antes da main): se o 3D cair no meio, o jogo volta sozinho para o 2.5D e a
+  página contava esses quadros como 3D; agora ela recusa, como já recusava quando a página sai da tela.
 - **Como ver:** `#3d` no endereço, na Toca; o selo no alto troca 3D e 2.5D no mesmo lugar e gira a câmera (`[`, `]` e
   `\`). `?fps` mostra o custo de cada quadro ("Cuca … ms"). `?cuca=cartaz`: a Cuca em quadro, como antes da etapa 3.
   `PD.view.stats3d().bichos`: triângulos, cascos e o tempo dela. Se a gravação der erro, ou não entender alguma coisa do
@@ -132,9 +139,11 @@
 - **Testes** (o que cada um cobre está no `LEIA-ME.md` da pasta): `teste3d-cuca-igual`, `-gravacao`, `-cuca`, `-luz`,
   `-cores`, `-leve`, `-ligacao`, `-porta`, `teste3d-casco`, `teste3d-quadro-placa`, `teste3d-bolas`, `teste3d-vista`.
   **Como foi conferido que eles pegam defeito:** plantei 152 defeitos numa cópia do código, um de cada vez; os testes
-  pegaram 146, e os outros 6 não mudam nada que dê para ver (gastam mais, ou são um valor de ajuste). Os testes não
-  travam o desenho 2.5D da Cuca: mudar a arte dela (outra cor, outra peça) não derruba nada, porque os dois lados são
-  comparados entre si.
+  pegaram 146, e os outros 6 não mudam nada que dê para ver (gastam mais, ou são um valor de ajuste). **Mudar a arte 2.5D
+  da Cuca:** quase tudo passa, porque os dois lados são comparados entre si. A exceção: alguns testes acham a peça pela
+  cor escrita neles (olho, garra, avental, xale, pele, remendo e concha) ou contam com ela (as garras da mão, o tamanho
+  do olho). Mudou uma dessas no `cuca.js`? Mude também em `teste3d-cuca-helpers`, `-gravacao` e `-igual`; se ainda
+  falhar, aí é o 3D.
 - **Outros bichos (26/12, só um teste, nada no jogo):** passei os outros 8 bichos e a Xiovanna pela mesma máquina sem
   mudar nada: saíram o tatu e o marimbondo, com defeito (faltam pedaços girando); os outros 7 não saíram. Cada um pinta
   de um jeito (rabo por contorno, tubo por linha, imagem guardada) que a gravação ainda não conhece.
