@@ -1508,18 +1508,18 @@ noite e dia (lendas da noite), montarias, casas de jogadores.
       **Parada 2:** "a Toca 3D é claramente mais bonita E roda a 30+ quadros por segundo, não menos que o 2.5D, no
       celular do dono?" (na luta de noite com a Cuca: `?2d&fps` e depois `?3d&fps`) — **passou** (o dono, 23/12:
       "Passou na Parada 2"); ele escolheu a etapa 3: a Cuca em 3D.
-    - [ ] **[arte]** Etapa 3: a Cuca em 3D (a escolha do dono em 23/12: "Cuca em 3D"; a outra opção era a Cuca "em
-      cartaz", o quadro pintado pelo 2.5D, que ensinaria pouco: a Parada 2 já foi com ela assim) e a página de
-      comparação. Começa por uma **prévia**: o corpo com o rosto básico (olhos e boca), mexendo o caldo, lado a lado com
-      o 2.5D, parada e girando; o dono olha e diz "segue" ou "para" (se parar, ou se a prévia não ficar boa depois de
-      uma rodada de ajustes: só os retoques da Cuca em cartaz e a página). **A prévia ficou pronta em 24/12** (com a rodada
-      de ajustes e quatro revisões adversariais já corrigidas; detalhes no `ARTE.md`, "Teste 3D, etapa 3") e **foi para a
-      main em 26/12, com o "segue" do dono**. Falta o resto da etapa, nesta ordem: o desempenho no celular (o ponto fraco),
-      o visual que ficou para depois e a página de comparação. A página de comparação (proposta): as mesmas
-      cenas lado a lado em 2.5D e 3D, com os números do celular e o custo de cada etapa, numa página só do dono.
-      **Parada 3** (proposta): "vendo a página de comparação e jogando no seu celular a luta de noite na Toca, o 3D é
-      claramente melhor que o 2.5D (mais bonito e a 30+ quadros por segundo), a ponto de valer começar um jogo novo na
-      pegada 3D?" Empate ou dúvida: fica o 2.5D.
+    - [x] **[arte]** Etapa 3: a Cuca em 3D (a escolha do dono em 23/12: "Cuca em 3D") e a página de comparação. A
+      **prévia** (o corpo com o rosto básico, mexendo o caldo) foi para a `main` em 26/12, com o "segue" do dono. O
+      resto, entregue em 29/12 na ordem combinada: **(1) o desempenho no celular:** a Cuca gasta 3,5 vezes menos por
+      quadro que a prévia (de 6,6 para 1,9 ms no celular emulado), e o quadro inteiro, 32% menos; **(2) o visual que
+      tinha ficado para depois:** cabelo, crochê, clarão do golpe, sumir e aparecer aos poucos, brilho dos olhos e da
+      colher, notas e faíscas, tudo na ordem da pintura do 2.5D: na câmera de sempre a diferença é de 0,17% dos pontos
+      no pior caso, e girando ela é inteira de todos os lados; **(3) a página de comparação,** só do dono: as mesmas
+      cenas lado a lado em 2.5D e 3D, a volta da câmera, a luta jogável no navegador, o botão que mede os quadros por
+      segundo no aparelho, o custo de cada etapa e a recomendação (detalhes no `ARTE.md`, "Teste 3D, etapa 3").
+      **Parada 3** (esperando a resposta do dono): "vendo a página de comparação e jogando no seu celular a luta de
+      noite na Toca, o 3D é claramente melhor que o 2.5D (mais bonito e a 30+ quadros por segundo), a ponto de valer
+      começar um jogo novo na pegada 3D?" Empate ou dúvida: fica o 2.5D.
 - **Mundo:** São Paulo atual com o folclore (documento do ChatGPT) ou a Selva de Pedra (os 5 mapas de hoje)? A Praça
   da Sé como primeiro mapa ou como zona futura (no `DESIGN.md` ela já é o fim de jogo)?
 - ~~Qual personagem fica~~: decidido — o dono escolheu o personagem em camadas da [arte] (com animações de ataque,

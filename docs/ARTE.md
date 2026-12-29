@@ -4,188 +4,150 @@
 > num chat novo. Leia junto: `CLAUDE.md` (regras e divisão do trabalho), `docs/ROADMAP.md` (tarefas com a etiqueta
 > **[arte]**) e `docs/ARQUITETURA.md` (seção "Personagem em camadas").
 
-## AGORA (26/12) — LEIA PRIMEIRO: onde estamos e o que vem
-- **Teste 3D, etapa 3: a prévia da Cuca em 3D está na main (26/12, com o "segue" do dono).** O dono
-  escolheu "Cuca em 3D" (23/12, depois de "Passou na Parada 2"). **A prévia combinada:** o corpo com o rosto básico (olhos
-  e boca), mexendo o caldo, lado a lado com o 2.5D, parada e girando. Já passou pela rodada de ajustes (a saia em ovo, a
-  câmera que gravava a cara e a colher sumindo no caldeirão) e por quatro revisões adversariais com verificação (a 1ª: o
-  caldo que não aparecia na concha, adesivos fora do lugar, a colher piscando no caldeirão, as notas atrás do corpo e o
-  desempenho; a 2ª: a boca da Cuca caída por cima do focinho e, girando a câmera, a concha por cima do coque e as garras
-  boiando; a 3ª: fiapos da franja sumindo e a mão pulando no fim do giro; a final: o braço de lá do lado de cá e a placa
-  da boca: seção "Teste 3D, etapa 3" logo abaixo). **Agora, o resto da etapa 3, nesta ordem (combinada com o dono em
-  26/12):** (1) o desempenho no celular, o ponto fraco (menos lixo na memória por quadro, a gravação e a montagem mais
-  leves); (2) o visual que ficou para depois (a lista "fica para depois" da seção: cabelo, crochê, clarão do golpe,
-  sumir e aparecer aos poucos, brilho dos olhos e da colher, notas e faíscas em 3D); (3) a página de comparação e a
-  Parada 3 (propostas no roteiro). `?cuca=cartaz` mostra a Cuca em quadro, para comparar. Ainda sem resposta do dono: os
-  números do selo no celular dele (`?2d&fps` e `?3d&fps`, na luta de noite) — pedir de novo.
+## AGORA (29/12) — LEIA PRIMEIRO: onde estamos e o que vem
+- **Teste 3D, etapa 3: pronta (29/12).** O dono escolheu "Cuca em 3D" (23/12) e deu o "segue" da prévia (26/12), com a
+  ordem: primeiro o desempenho no celular, depois o visual que tinha ficado para depois, por fim a página de comparação.
+  Os três estão feitos: a Cuca 3D gasta 3,5 vezes menos por quadro que a prévia, é igual à do 2.5D na câmera de sempre
+  (0,17% de diferença no pior caso, com teste) e inteira de todos os lados (seção "Teste 3D, etapa 3" logo abaixo).
+- **O que falta é a resposta do dono à Parada 3:** "vendo a página de comparação e jogando no seu celular a luta de noite
+  na Toca, o 3D é claramente melhor que o 2.5D (mais bonito e a 30+ quadros por segundo), a ponto de valer começar um
+  jogo novo na pegada 3D?" Empate ou dúvida: fica o 2.5D. **A recomendação da [arte], escrita na página:** ficar no
+  2.5D e deixar o 3D da Toca guardado atrás do `#3d` (o ganho na câmera de sempre é pequeno, e cada bicho, lugar e golpe
+  novo passa a custar mais). O meio-termo, também na página: ligar o 3D para todos só na luta da Cuca (falta a pintura fina
+  do herói: tatuagens, cordão e a estampa da bermuda).
+- **O número que decide** é o de quadros por segundo no celular do dono: o botão "Medir neste aparelho" da página mede, o
+  resultado fica guardado lá, e o chat lê (`db_list`, gavetas `medidas` e `erros`; o link da página está no chat).
+- **Se a resposta for "fica o 2.5D":** marcar no roteiro e voltar às ideias da seção "Antes (26/11)". **Se for "3D":** só
+  planejar, em etapas pequenas; o próximo peso a tirar é o herói (24,7 mil triângulos).
 - **A Parada 1** (o Birim 3D é mais bonito?) ficou sem resposta formal: o dono mandou seguir para a etapa 2.
 - **Desde 17/12 é da [arte] (escolha do dono, "a arte faz tudo"):** a pasta `prototipos/pindorama-3d/`,
   `src/client/novo/arte3d.ts`, `teste3d.ts` e a ligação do `#3d` no `engine.ts` (só no `enter()` e no `createView`).
 - **O resto como em 26/11** (seção "Antes (26/11)" abaixo): a Cuca inteira na main; ideias esperando o "pode".
 
-## Teste 3D, etapa 3: a prévia da Cuca em 3D (23/12; o dono: "Cuca em 3D"; na main em 26/12, com o "segue" dele)
-- **O que é:** a Cuca da Toca em 3D no lugar do quadro pintado pelo 2.5D, sem mexer no `cuca.js`. O desenho dela roda
-  inteiro com uma câmera que grava cada ponto junto com o ponto 3D de onde veio (`bicho3d.js`), e o que seria pintado
-  vira peça 3D: cada volume (a saia, o vestido, o xale, a cabeça, o queixo, os calombos dos olhos, o coque, os pés, as
-  mãos) é o casco 3D da mesma nuvem de pontos do 2.5D (a nuvem pequena ou redonda vira um elipsoide); os braços, tubos;
-  a colher, as sobrancelhas e os gravetos do coque, tubos com contorno; os olhos, a boca, as escamas, o avental, os
-  remendos e as pregas, adesivos colados no volume onde o 2.5D pinta; o resto (a concha, o colar, os dentes, a boca
-  aberta), peças soltas. Tudo numa malha só, com os materiais do Birim: 2 chamadas e nenhum programa novo.
-- **De que ângulo:** a mão da colher é a que o 2.5D escolhe na câmera de sempre (girar não troca a colher de mão). Os
-  detalhes são gravados de onde a câmera do jogo olha, porque o 2.5D só pinta cada detalhe do lado que a câmera vê: na
-  câmera de sempre, a Cuca 3D mostra o que o 2.5D mostra; girando, o que o 2.5D mostraria daquele lado. Os olhos ficam
-  em cima da cabeça, como os de um jacaré: de cima, aparecem até de costas (no 2.5D também).
-- **A rodada de ajustes (23/12, a regra: uma rodada e mostrar):** (1) a saia virou um ovo — o detector de bola
-  confundia os dois anéis dela com uma bola; agora a bola precisa ter os pontos espalhados por igual nas 3 direções;
-  (2) a câmera que grava olhava a cara dela, e na câmera de sempre a gente vê as costas (mexendo o caldo): sumiam o
-  remendo e a franja do xale — agora grava pela câmera do jogo; (3) a colher sumia dentro do caldeirão (o quadro em pé
-  dele vai 45 cm para a câmera e tampava a boca): o que fica dentro da boca do caldeirão é puxado pela linha de visão
-  até a frente do quadro (só a profundidade muda; o desenho não sai do lugar).
-- **A revisão (23/12; 4 revisores — a gravação, a malha, a ligação no `view3d` e o desempenho — e um verificador para
-  cada um; tudo confirmado e corrigido, cada correção com teste que falha na versão de antes):**
-  (1) o caldo verde nunca aparecia na concha da colher (ficava dentro dela); o nó do xale e o brilho do vidrinho também
-  sumiam: a peça solta pintada por cima de outra vai, pela linha de visão (o lugar na tela não muda), para a frente de
-  quem foi pintado antes e está embaixo dela — como a ordem da pintura do 2.5D; (2) os adesivos (olhos, boca, dobras,
-  remendos) eram colados pela reta que sai do meio do volume e saíam do lugar (95% até 4,8 cm fora, o pior a 11 cm):
-  agora pela linha de visão (0,5 cm; o que sobra é a beirada do volume); (3) as dobras da saia em zigue-zague (o ponto do
-  meio da curva pegava a fundura de outra dobra); (4) o meio das fitas e dos remendos entrava no volume (o punho da
-  manga 71% dentro do braço): o trecho é dividido até ficar na casca; (5) a colher no caldeirão piscava (tudo dentro da
-  boca ia para o mesmo plano): agora vai para uma fatia fina na frente do quadro, na mesma ordem; (6) as notas da cantiga
-  e as faíscas ficavam atrás do corpo 3D: o quadro delas vai logo na frente do que a Cuca tem de mais à frente; (7)
-  girando a câmera, o contorno do olho-de-gavião e as sombras punham a colher na outra mão; (8) andando, fatias finas do
-  corpete viravam do avesso (raro: 7 de 24 sequências sorteadas; agora 0 em 13,7 mil quadros); (9) a forma recém-feita
-  do casco era a primeira a sair da lista: agora fica, e cada volume guarda 10 (voltando a mexer depois de andar, de 13 a
-  19 cascos refeitos a cada 10 s para 0 a 5). **Desempenho:** contas mais rápidas (a raiz no lugar do `Math.hypot`, a
-  chave das cores em números), o índice de 16 bits e as cores e o índice só sobem para a placa quando mudam (parada ou
-  mexendo, metade dos bytes de cada quadro).
-- **A 2ª revisão (23/12; 2 revisores — a malha e a placa com a ligação — e um verificador para cada; 4 achados, todos
-  confirmados e corrigidos, cada um com teste que falha na versão de antes):** (1) a peça solta empurrada para a frente
-  passava também na frente do que o 2.5D pinta DEPOIS dela: a boca por dentro da Cuca caída andava 16,5 cm e cobria o
-  focinho fechado. Agora quem é pintado depois e está na frente dela é o teto do empurrão; (2) com a câmera girada, a
-  ordem das partes do 2.5D (a saia, o braço de lá, o tronco, a colher, a cabeça) continua a da câmera de sempre (o
-  `creature.js` ordena assim) e não diz quem fica na frente: a concha ia para cima do coque e as garras boiavam 55 cm na
-  frente do xale. Agora, girada, só empurra quem é da mesma parte (o caldo na concha, os dentes no focinho) e o resto vira
-  teto; e a peça só vai para a frente de quem não passa da frente da base dela (o volume da mesma parte embaixo dela ou
-  encostado: a mão das garras, a concha do caldo, o focinho dos dentes, o coque das folhas); (3) cada ponto de uma garra
-  pegava a fundura de um ponto diferente e uma ficava com até 30 cm de fundo: agora o risco inteiro fica na fundura da
-  mão (~2,5 cm); (4) desempenho: as contas do empurrão que não mudam nada são puladas pela fundura (a malha sai igual,
-  bit a bit).
-- **Conferindo as fotos de perto, depois da 2ª revisão (23/12):** (5) a mão da colher sumia de costas (0 pixel à vista
-  onde o 2.5D mostra uns 360) e de frente aparecia de um terço a dois terços dela: o casco do antebraço (e, de costas, o
-  braço do tronco) a cobria, e o 2.5D pinta a mão por cima. Agora a mão — o volume do tamanho do punho, na ponta do braço
-  — vai pela linha de visão para a frente do braço, com a regra das peças soltas (sem passar da frente de quem o 2.5D
-  pinta depois dela); (6) uma garra (risco sem ponto gravado) pegava a fundura do ponto gravado mais perto na tela entre
-  os 32 últimos, e com o braço apontado para a câmera esse ponto era o cotovelo: a garra boiava de 15 a 23 cm na frente
-  da mão (31 de 1.728 garras, cantando). Agora a fundura sai dos pontos do último volume (a mão): todas a menos de 4 cm
-  da frente dela. **Os números (6 poses × 8 lados):** pixels de peça solta onde o 2.5D não mostra a peça, de 9,6 mil
-  para 1,7 mil na câmera de sempre e de 13 a 16 mil para 1,3 a 2,1 mil girando; a mão da colher à vista como no 2.5D
-  (4 poses × 12 lados: a mesma área, a menos de 10%, em 46 de 48 — os 2 que faltam são a cantando de costas —, e 0
-  pixel de mão onde o 2.5D não mostra mão); o caldo continua na concha; o tempo quase igual (gravar ~1,0 ms, montar
-  ~1,2 ms; na 1ª rodada, 1,0 e 1,1). **O que fica diferente do 2.5D:** os volumes ficam na fundura de verdade —
-  cantando, vista de costas (180° e 270°), o casco do xale cobre o braço da colher: a mão aparece só em parte (73%) ou
-  some (o 2.5D pinta a colher por cima, pela ordem das partes).
-- **A 3ª revisão (24/12; 2 revisores — o empurrão e a gravação com os testes — e um verificador para cada):** (1) o
-  teto do empurrão cortava a peça inteira por um ponto só: de frente, dois fiapos da franja por cima do braço sumiam (o
-  antebraço, pintado depois, ficava na frente de UM ponto deles) e, andando, fiapos piscavam (1.033 de 23,4 mil
-  fiapo-quadros sumiam). Agora cada ponto anda o seu (a câmera é ortográfica: andar pela linha de visão só muda a
-  fundura): 1 em 23,4 mil, e as piscadas de 108 para 50 em 3.840 quadros (a 1ª rodada tinha 61). A peça redonda cortada
-  só em parte passava a medir pelos triângulos dela, e não pelo elipsoide (que ficava no lugar do ponto que menos andou e
-  escondia o crochê do nó do xale, cantando, girada 45° — o verificador achou; na revisão final, só o risco ficou ponto
-  a ponto, e a peça redonda anda inteira, com o elipsoide junto); (2) a ordem das partes
-  do 2.5D é feita sempre da câmera de sempre (o `byDepth` do `creature.js`), e a regra da 2ª revisão desligava o
-  empurrão entre partes com a câmera girada, tudo de uma vez a 0,9°: no fim do giro da câmera a mão da colher aparecia de
-  repente (0 → 360 px) com as garras, e com a câmera parada girada a mão sumia onde a câmera de sempre a mostra (13 de
-  40 vistas). Agora a gravação troca, enquanto pinta, essa conta pela mesma feita da câmera que grava: girada, a Cuca
-  fica igual à Cuca girada na câmera de sempre, e a mão bate com a pintura nas 40 vistas. As trocas de ordem que sobram
-  são as do próprio 2.5D (de costas, a cabeça e a colher trocam a 2,4°, como no 2.5D quando ela vira); sem a troca (o
-  `PD.creatures` congelado) volta a regra de antes, e só volume e braço são teto (a peça solta de outra parte segurava
-  os dentes da caída dentro do focinho); (3) a base da peça solta virava a irmã de antes (a folha de antes, a semente de
-  antes) e o limite parava nela: a folha de cima do coque ficava meio enterrada, o vidrinho e a rolha não andavam.
-  Agora a base que também é peça solta passa adiante o limite dela (do que o 2.5D mostra: folha 95,6% → 96,9%,
-  vidrinho 93,5% → 95,2%, rolha 91,3% → 93,1%; o que falta da folha é o graveto, mais de 2 cm na frente do coque); (4) o
-  brilho e os pingos da colher cheia pegavam a fundura da folha do coque, de outra parte, até 70 cm fora: o ponto gravado
-  mais perto agora é procurado primeiro na mesma parte (com o teto ponto a ponto, o caso visível já tinha sumido: fica
-  como proteção, sem teste próprio); (5) se uma parte não aceitasse a troca do desenho (congelada) ou o desenho dela
-  desse erro, a gravação ficava ligada e o `_rig` trocado: agora desliga primeiro e devolve o que der; (6) desempenho: o
-  teto também pula quem está inteiro atrás do ponto (a malha sai igual, bit a bit). **Os números (6 poses × 8 lados):**
-  na câmera de sempre, pixels de peça solta à vista onde o 2.5D a mostra, 23,3 mil (antes 21,9 mil), e onde não mostra,
-  2,0 mil (antes 1,7 mil: o ponto a ponto deixa passar beiradas); girando, onde não mostra, 0,8 a 1,9 mil (antes 1,3 a
-  2,1 mil); a mão igual ao 2.5D em 46 de 48 (as 2 de sempre, cantando de costas); o tempo igual (gravar ~1,0 ms, montar
-  ~1,1 ms).
-- **A revisão final (24/12; 2 revisores — a ordem das partes e o teto com os testes — e um verificador para cada):**
-  (1) com a câmera girada para o lado oposto ao da colher, o braço de lá (o que o 2.5D pinta atrás do tronco) fica do
-  lado da câmera, porque a colher continua na mão que a câmera de sempre escolhe; a ordem das partes, feita desta câmera,
-  ainda o punha atrás do tronco, e a franja e as sementes atravessavam o braço da frente (até 33 cm; por quadro, até uns
-  20 px na tela). Agora, nesses quadros, o braço de lá só é teto para as outras partes (`nearPart` no quadro gravado):
-  com a câmera a 180°, de 9,9 mil px por cima do braço (8 lados × 6 poses × 2) para 17 (uma semente, a 5 cm); na câmera
-  de sempre nada muda; (2) o teto ponto a ponto da 3ª revisão fazia cunhas: o triângulo entre um ponto cortado e um solto
-  atravessava o teto. O fundo da boca virava uma placa escura por cima do focinho em faixas de 3 a 5° do giro (no
-  aviso, cantando e caída, câmera de sempre: 10 de 360 vistas de 3 em 3°; até ~2.000 px, uns 120 px na tela) e piscava;
-  o vidrinho piscava e a rolha andava 24 cm. Agora só o risco (o fiapo, a garra, o crochê) é cortado ponto a ponto; a
-  placa e a elipse andam inteiras, como antes da 3ª revisão: a boca volta ao que era (somando as 360 vistas, 18,0 mil px
-  contra 29,0 mil; a placa some de todas), as piscadas de 48 para 45 (o vidrinho de 4 para 1), e os fiapos continuam à
-  vista (o ganho da 3ª revisão fica); (3)
-  nos testes: o do empurrão confere também o braço de lá e que placa e elipse andam inteiras; a regra "a peça solta de
-  outra parte não é teto" ganhou teste (os dentes da caída com a ordem congelada); a ordem das partes, girada, é
-  comparada com a do próprio 2.5D da Cuca girada (e não com a conta refeita), nos 288 casos (a Cuca girada do 2.5D com a
-  colher na mesma mão: a 1ª versão do teste pulava os da colher do outro lado, e uma ordem errada só neles passava). A
-  verificação achou ainda: se a parte do braço de lá não aceitasse a troca do desenho (só acontece nos testes), as peças
-  dele ficavam sem parte e a franja voltava a atravessá-lo (até 33 cm); agora, nesse caso, a ordem entre as partes deixa
-  de valer naquele quadro (custa um pouco de mão e de franja à vista só nesse caminho, que o jogo não usa). E o teste do
-  empurrão passava por 0,0025 cm: o teto contra um volume redondo era a frente pela conta, que na beirada fica até 1,2 cm
-  na frente dos triângulos desenhados (a peça passava até 0,2 cm, invisível: uns 0,15 px). Agora o teto é a frente
-  desenhada, pela mesma grade da tela dos outros volumes (~1,5% a mais de tempo de montar; triângulo a triângulo seriam
-  ~6%), e o teste ganhou os giros em que falhava. **Os números:** na câmera de sempre, o que
-  a malha mostra de cada peça fica como antes (do que o 2.5D mostra: franja 97,6%, folha 97,0%, garra 97,5%, caldo 100%;
-  os dentes, 90,9% contra 92,2%: a placa inteira anda menos); girada, a franja e as sementes por cima do braço da frente
-  somem; o tempo igual (gravar ~1,0 ms, montar ~1,1 ms; no navegador, a Cuca 2,6 ms no computador e 2,2 no celular
-  imitado, como antes). **Ficam anotados (pequenos):** com a câmera girada e a colher na mão do outro lado, cantando, o nó
-  do xale some por ~0,6 s (uma manchinha de 2×3 px: a mão encosta só na beirada dele e o corte inteiro o deixa enterrado
-  no xale; na câmera do jogo nunca some). A correção medida (cortar a elipse ponto a ponto quando só a beirada é coberta)
-  custa 12 a 14% do tempo de montar, pede afrouxar o teste do empurrão e traz piscadas novas: fica para depois, se o dono
-  disser "segue". Também: as folhas da caída a 100–110° com 1 px a menos que o 2.5D; as garras a no máximo 3,9 cm da
-  frente da mão (o teste pede menos de 4); cunhas finas nos fiapos (fios de ~1 px).
+## Teste 3D, etapa 3: a Cuca em 3D (23 a 29/12; o dono: "Cuca em 3D" e "Segue"; a prévia na main em 26/12)
+- **O que é:** a Cuca da Toca em 3D no lugar do quadro pintado pelo 2.5D, sem mexer no `cuca.js`. A cada quadro do jogo:
+  (1) `gravacao3d.js` roda o desenho 2.5D dela inteiro com uma câmera que grava cada ponto junto com o ponto 3D de onde
+  veio e um canvas de mentira: cada coisa que seria pintada vira uma peça (o volume, o braço, o risco, a elipse, o
+  polígono, o pelo, o brilho), na ordem em que foi pintada; (2) `bicho3d.js` monta com elas uma malha só: o volume vira
+  o casco 3D da nuvem de pontos dele (o pequeno e redondo, um elipsoide), o braço e a colher viram tubos, o cabelo e o
+  coque levam o contorno de mechas do 2.5D, e o detalhe (o olho, a boca, o avental, o crochê, a costura) fica colado na
+  casca do volume onde o 2.5D o pinta; (3) `pintura3d.js` desenha a malha em 2 chamadas.
+- **A ordem da pintura (26/12, a ideia que resolveu o visual):** dentro da Cuca, quem o 2.5D pinta depois fica por cima,
+  sempre. A malha sai na ordem da pintura, cada peça com o contorno dela antes (uma cópia alargada na tela, 1,1 cm, mais
+  do lado da sombra, como no 2.5D). A passada da cor confere a fundura só com o resto do mundo e não escreve a dela;
+  logo depois, uma passada só de fundura escreve a verdadeira, para o que vem depois. Assim nada da Cuca atravessa nada
+  dela. **Antes (a prévia, 23 e 24/12)** cada peça solta era empurrada pela linha de visão para a frente de quem estava
+  embaixo, com tetos e exceções: quatro revisões adversariais acharam casos novos a cada rodada (a boca por cima do
+  focinho, a mão da colher sumindo, fiapos da franja piscando, a placa escura da boca, a franja atravessando o braço).
+  Se um dia outro bicho for para 3D, começar pela ordem da pintura e nem tentar o empurrão.
+- **De que ângulo:** a mão da colher é a que o 2.5D escolhe na câmera de sempre (girar não troca a colher de mão). O
+  resto é gravado de onde a câmera do jogo olha, porque o 2.5D só pinta cada detalhe do lado que a câmera vê: girada, a
+  Cuca 3D mostra o que o 2.5D mostraria daquele lado. Dois acertos na ordem (`paintOrder`): as notas da cantiga que
+  passam atrás dela somem atrás do corpo (no 2.5D elas passam por cima, apagadas; a única diferença de propósito na
+  câmera de sempre); e, só girando, com a colher na mão do outro lado, os dois braços trocam de lugar na ordem: o de cá
+  entra onde a mão dele está de verdade (a que ela leva nas costas fica atrás do tronco quando a gente a vê de frente).
+- **Em que zoom (29/12):** gravada no zoom da câmera, e não sempre no 1. O 2.5D pinta diferente de longe: nenhum risco
+  com menos de 1 pixel (no celular em pé, zoom 0,32 a 0,43, 1 pixel são uns 3 cm) e, abaixo de 0,85, sem as garras, o
+  crochê do xale e as escamas do focinho. Antes, no celular, os riscos da Cuca 3D ficavam finos demais. As medidas em cm
+  são as mesmas em qualquer zoom, e de longe há menos peças (o quadro fica mais barato justo no celular).
+- **O detalhe na beirada:** o ponto pintado num volume vai até a casca dele pela linha de visão (o lugar na tela é o do
+  2.5D); se a linha passa fora do volume, ele para na beirada, no lugar mais perto: o 2.5D recorta ali (o avental na
+  saia, a garra no pé). O braço começa reto (sem risco na emenda com o corpo) e a boca da manga é um corte reto na tela.
+- **O que veio com isso (o visual que tinha ficado para depois):** as mechas do cabelo e do coque, o crochê e os pontos
+  de costura (os tracinhos medidos na tela, como os do canvas), o clarão do golpe, o sumir e o aparecer aos poucos, o
+  brilho dos olhos (de dia e de noite) e da colher cheia, as notas da cantiga e as faíscas do desmaio na própria malha.
+  E as pedras da frente da fogueira do caldeirão, que o chão cortava: o que um objeto parado tem abaixo do pé fica
+  deitado no chão (`ground`, quadro3d.js).
+- **A prova (`teste3d-cuca-igual`):** os dois desenhos pintados numa tela de pontos (um a cada 0,9 cm) e comparados
+  ponto a ponto: a cor de cada um tem de aparecer no outro a menos de 1,8 cm dali. Em 11 poses (parada, mexendo, aviso,
+  cantando, caída, chefe, falando, acordando, levantando, sumindo e apanhando) × 8 lados, a maior diferença é 0,17% dos
+  pontos; com a câmera girada, 0,11%; na luta inteira, 0,16% (o normal é 0,03 a 0,08%). O teste também confere que a
+  comparação vê defeito: uma parte fora da ordem dá 16%, uma peça a menos 8%, o contorno sumido 0,6%. Mexeu na Cuca 2.5D
+  ou no 3D? É este teste que diz se os dois ainda são iguais.
+- **A boca do caldeirão:** o caldeirão é um quadro em pé; o que está dentro da boca precisa passar para a frente dele,
+  só na profundidade (o atributo `aPull`, somado depois da câmera: o lugar na tela e a luz não mudam), numa fatia fina e
+  na mesma ordem. Vai a colher inteira com a mão (`frame.tool`: o cabo só tem pontos nas pontas, e puxar uma só cortava
+  o meio dele) e, com ela na frente do caldeirão, tudo o que está na boca, como o 2.5D pinta; atrás dele, só o que passa
+  da borda (92 cm) para cima (a cabeça da Cuca caída boiava no caldo). A chefe, de noite, não tem caldeirão dela (só a
+  bruxa recebe o `setCauldron`): vale o mais perto, a menos de 2,6 m (`_nearProp`); sem isso o quadro cortava o focinho
+  e a colher dela lutando em volta dele.
+- **Sumindo e aparecendo (29/12):** cada parte fica transparente, como no 2.5D, e mistura com o que já está pintado. Ela
+  continua escrevendo a profundidade (sem isso, no primeiro quadro do sumiço, o fogo e a beirada do caldeirão de trás
+  apareciam no corpo dela de uma vez). Então o que está atrás e tem de aparecer através dela é pintado antes
+  (`ORDER.under`, softOrder em quadro3d.js): a metade de trás da fumaça e as luzes de quem está atrás, subindo de nível
+  ou bebendo (`_behind`, view3d.js). Fora desses 0,3 s, tudo o que é macio vem depois de tudo. O contorno é uma cópia
+  cheia embaixo da cor, e o 2.5D só risca a beirada: o miolo da cópia some primeiro, senão o corpo escurecia até 16% no
+  meio do sumiço.
+- **A fumaça de virar chefe (29/12):** eram dois quadros na direção da câmera de sempre; girando, os dois ficavam do
+  mesmo lado dela. Agora metade vai para trás e metade para a frente da câmera de agora (`_faceSmoke`). E só o que é 90%
+  cheio ou mais num quadro esconde o que está atrás (`MIDDLE`, quadro3d.js); o resto mistura, depois dos bichos. Com o
+  corte em 50%, de antes, cada tufo da frente mostrava o chão da caverna no lugar da Cuca, com a beirada dura.
+- **Duas Cucas** (só com o painel do administrador): da mais longe para a mais perto, a cor e o fundo de uma antes da
+  próxima. Na mesma ordem, o fundo de uma cortava a cor da outra; na ordem de chegada, a que caía na frente era coberta
+  pela de trás.
+- **A sombra do fogo (29/12):** a da chefe é do tamanho dela (1,35), e quem sai da tela continua fazendo sombra enquanto
+  está na luz do fogo: ela atravessa metros de chão, e a faixa que ainda aparecia clareava num quadro só. Na conta, quem
+  está na tela vem antes de quem não está.
+- **O herói parado que troca de arma (29/12):** o arco (ou o escudo) aparece no mesmo quadro. O boneco parado só é
+  montado de novo quando a pose muda ¼ de pixel, e ninguém olhava o equipamento: no celular a troca demorava até 0,8 s
+  (`wearing`, view3d.js). Vinha da etapa 1.
+- **A poeira do pé (29/12):** quem corre, rola ou cai do pulo levanta uma nuvenzinha (`particles`, world.js), e o 3D não
+  a pintava desde a etapa 2; apareceu comparando as fotos da página. Entrou na camada do chão (`_updateDecal`), junto
+  das sombras, no mesmo lugar e na mesma ordem do 2.5D. Essa camada já era repintada a cada quadro: não custa nada a mais.
 - **A luz:** a Cuca 3D recebe a luz do fogo como o Birim (no 2.5D os bichos não recebem): do lado do caldeirão ela fica
-  rosada/alaranjada. Foi mantido de propósito (é a luz do mundo 3D da etapa 2); dá para tirar se o dono preferir.
-- **Números (celular imitado, Pixel 7 deitado, nível baixa, 1 jogador na Toca; de novo depois da 2ª revisão):** 17
-  chamadas, 48,2 mil triângulos, 13 programas, 27,9 MB. Com a Cuca em quadro (`?cuca=cartaz`): 17, 41,4 mil, 13 e 28,1 MB.
-  A Cuca 3D tem ~3,4 mil triângulos (×2 com o contorno). O JavaScript dela: ~2,5 ms por quadro aqui (gravar o desenho,
-  ~1 ms; montar a malha, ~1,5 ms; o Birim, ~1,4 ms). No celular deve ser de 3 a 4 vezes isso (7 a 10 ms, perto da metade
-  de um quadro a 60 por segundo) — é o número a medir no aparelho (com `?fps`, o selo mostra "Cuca … ms"). **É o ponto
-  fraco deste caminho** (refazer o desenho do 2.5D e a malha a cada quadro): serve para a prévia e para uns poucos
-  bichos; um jogo 3D começado do zero usaria modelos feitos em 3D, que quase não gastam JavaScript.
-- **Como ver:** `#3d` na Toca, como antes; `?cuca=cartaz` volta à Cuca em quadro (para comparar). `PD.view.stats3d()
-  .bichos`: quantas, triângulos, cascos refeitos e o tempo. Se a gravação der erro, aquela Cuca volta sozinha para o
-  quadro (aviso no console) e o resto do 3D segue.
-- **Fica para depois (o resto da etapa 3; o dono disse "segue" em 26/12):** o pelo do cabelo e do coque, o crochê e os
-  pontos de costura (riscos tracejados), o clarão do golpe, o sumir e o aparecer aos poucos (hoje somem e aparecem na
-  metade), o brilho dos olhos e da colher cheia, as notas da cantiga e as faíscas do desmaio em 3D (hoje vão num quadro
-  na frente dela), a Cuca montada antes da porta quando ela ainda não está na tela, a página de comparação e o resto do
-  desempenho que a revisão mediu: menos lixo na memória por quadro (~1,2 MB: no celular o coletor roda mais e dá
-  trancos; ~0,2 ms) e a gravação com menos objetos por ponto (~0,15 ms).
-- **Testes:** `teste3d-cuca` — a gravação entende o desenho inteiro em todas as poses e de todos os lados; os olhos no
-  rosto; o que o 2.5D mostraria daquele ângulo (de costas, sem o avental e com o remendo); a mão da colher; nada da Cuca
-  muda; fora da gravação o 2.5D pinta igualzinho; um erro não deixa a gravação ligada; a malha sem números errados e com
-  a frente para fora; o olho colado no calombo; poucos cascos refeitos mexendo o caldo; a saia em cone até a barra; a
-  colher na frente do caldeirão sem sair do lugar na tela; a chefe 1,35 em volta do pé. Da revisão: as dobras sem pulo
-  de profundidade; o contorno e as sombras com a colher na mesma mão, girando; a frente do corpo (o quadro das notas)
-  contando a colher puxada; a ordem dentro da boca do caldeirão (nada achatado); cada adesivo no lugar da tela, de 8
-  lados; o meio das fitas fora do volume; o caldo à vista na concha, de 4 lados; andando, golpeando e voltando a mexer,
-  a forma nova guardada e nada do avesso (e a sequência sorteada que virava o corpete); a placa só recebe o que mudou.
-  Da 2ª revisão: a peça empurrada não passa na frente do volume que o 2.5D pinta por cima dela (a boca da caída;
-  girando, a concha e o coque; 6 poses × 6 lados × 2 câmeras); as garras curtas em 3D e nunca mais de 4 cm na frente da
-  mão delas; a mão da colher à vista, de frente e de costas (mais de 90% da casca dela sem nada pintado antes na
-  frente). Da 3ª revisão: a peça empurrada medida ponto a ponto (cada ponto anda o seu); os fiapos da franja à vista
-  por cima do braço, as folhas fora do coque e o crochê do nó à vista; a gravação põe as partes na ordem vista da câmera dela (a conta conferida
-  de 5 lados, a do 2.5D de volta no fim, e sem a troca só a câmera de sempre vale) e diz de que parte é cada peça
-  (acordando, a mão que esfrega o olho é a parte 5); uma parte que não aceita a troca do desenho, ou cujo desenho dá
-  erro, não deixa a gravação ligada e o 2.5D pinta igual. Da revisão final: com a câmera do outro lado da colher, o
-  braço de lá cobre o que é das outras partes (e o quadro diz qual é ele); o fundo da boca não vira placa por cima do
-  focinho (o meio dos triângulos conferido, nos giros em que virava); sem a ordem entre as partes, a peça solta de outra
-  parte não segura os dentes da caída; girada, a ordem das partes é a do 2.5D da Cuca girada (a colher na mesma mão,
-  também do outro lado); a parte do braço congelada, com a câmera do outro lado da colher, sem nada por cima dele; o
-  empurrão também nos giros em que o teto contra um volume redondo, pela conta, deixava a peça passar da frente desenhada
-  dele. Cada teste novo falha na versão de antes.
+  rosada/alaranjada. Foi mantido de propósito (é a luz do mundo 3D da etapa 2); dá para tirar se o dono preferir. **A
+  saia** tinha uma cúpula escura no meio (a tampa de cima do casco, que o corpo esconde, clareava a barra e escurecia o
+  meio): a luz da tampa agora vai por igual na altura toda (`LID_LIGHT`), e a sombra é uma faixa do lado direito, como
+  no 2.5D.
+- **O desempenho (29/12, o ponto fraco no celular):** a Cuca 3D custa **3,5 vezes menos** por quadro que a prévia que
+  foi para a main em 26/12: de 6,6 para 1,9 ms. Medido com a máquina parada, no Pixel 7 deitado emulado (o processador 4
+  vezes mais lento), de noite, em `baixa`, duas rodadas alternadas (prévia, final): 7,10 e 6,00 → 2,00 e 1,70 ms; o pior
+  quadro, de 14 para 4,6; os quadros em pé, com ela dentro, de 10,8 para 5,7; o lixo na memória, de 1.660 para 530 KB
+  por quadro; o quadro inteiro, sem a placa de vídeo, de 23 para 15,7 ms (−32%). **O que mais rendeu:** a malha na ordem
+  da pintura (some a conta do empurrão, que era a mais cara); o casco 3D com conta própria (`casco3d.js`), umas 5 vezes
+  mais rápido que o do three e com o mesmo resultado; as listas reaproveitadas de um quadro para o outro, em vez de
+  novas; gravar no zoom da câmera (de longe há menos peças); e só subir para a placa o que mudou. **Falta o número que
+  decide:** os quadros por segundo no celular do dono. Aqui não há placa de vídeo, e nenhuma medida daqui diz isso.
+- **O preparo (a travada ao ligar o 3D e ao entrar na Toca):** o primeiro quadro da Cuca caiu de 38,9 para 17,3 ms; os
+  10 primeiros, de 162 para 111; entrar na Toca com tudo já preparado lá fora, o pior quadro foi de 95 para 27 ms; o
+  quadro em que o 3D liga, de 275 para 248 (esse segue pesado). O preparo todo faz mais conta (de 1.168 para 1.446 ms),
+  espalhada nos mesmos quadros. Até 6 pedaços por preparo ainda passam de 20 ms (o maior, 51). iPhone e Firefox: não
+  medido.
+- **O resto do 3D também ficou mais leve (sem a Cuca, de noite, 4 vezes mais lento):** parado, de 10,2 para 9,4 ms;
+  girando, de 23,7 para 20,6; andando, de 24,6 para 22,9; os triângulos, de 70 para 45 mil; a sombra do fogo faz 2,5
+  vezes menos conta. Conferido com 618 fotos antes e depois: todas iguais, ponto por ponto.
+- **A página de comparação:** `prototipos/pindorama-3d/pagina/`, publicada só para o dono (o link fica no chat): as
+  mesmas cenas em 2.5D e em 3D com o jogo congelado no mesmo instante, a volta da câmera, a luta jogável nas duas
+  versões, o botão que mede os quadros por segundo no aparelho de quem abriu (o resultado fica guardado na página, e o
+  chat lê), o custo de cada etapa e a recomendação. A luta roda inteira dentro do navegador: o servidor do jogo
+  (`Realm`, `Session`, `Tuning`) empacotado num trabalhador, com os personagens na memória e um `WebSocket` de mentira.
+  Nada do `src/server` mudou. Serve para mostrar qualquer pedaço do jogo por um link, sem instalar nada.
+- **Como ver:** `#3d` no endereço, na Toca; o selo no alto troca 3D e 2.5D no mesmo lugar e gira a câmera (`[`, `]` e
+  `\`). `?fps` mostra o custo de cada quadro ("Cuca … ms"). `?cuca=cartaz`: a Cuca em quadro, como antes da etapa 3.
+  `PD.view.stats3d().bichos`: triângulos, cascos e o tempo dela. Se a gravação der erro, ou não entender alguma coisa do
+  desenho (`frame.miss`), aquela Cuca volta para o quadro sozinha e o console avisa.
+- **Testes** (o que cada um cobre está no `LEIA-ME.md` da pasta): `teste3d-cuca-igual`, `-gravacao`, `-cuca`, `-luz`,
+  `-cores`, `-leve`, `-ligacao`, `-porta`, `teste3d-casco`, `teste3d-quadro-placa`, `teste3d-bolas`, `teste3d-vista`.
+  **Como foi conferido que eles pegam defeito:** plantei 152 defeitos numa cópia do código, um de cada vez; os testes
+  pegaram 146, e os outros 6 não mudam nada que dê para ver (gastam mais, ou são um valor de ajuste). Os testes não
+  travam o desenho 2.5D da Cuca: mudar a arte dela (outra cor, outra peça) não derruba nada, porque os dois lados são
+  comparados entre si.
+- **Outros bichos (26/12, só um teste, nada no jogo):** passei os outros 8 bichos e a Xiovanna pela mesma máquina sem
+  mudar nada: saíram o tatu e o marimbondo, com defeito (faltam pedaços girando); os outros 7 não saíram. Cada um pinta
+  de um jeito (rabo por contorno, tubo por linha, imagem guardada) que a gravação ainda não conhece.
+- **As revisões (26 e 29/12):** duas rodadas de revisores independentes, com um cético tentando derrubar cada achado. O
+  que ficou de pé está corrigido e tem teste: o sumiço, o zoom do celular, a fumaça de virar chefe, a chefe em volta do
+  caldeirão, duas Cucas, a sombra da saia, a sombra de quem sai da tela e a troca de arma parado.
+- **Limites conhecidos (nada disso atrapalha jogar; anotado para não redescobrir):** `&q3d=baixa` abre sem o serrilhado
+  suavizado, e a `baixa` da qualidade automática fica com ele (são duas "baixas"); a qualidade automática só diminui a
+  nitidez da tela do 3D, o que não ajuda quando o limite é o processador; os nomes e o combate são telas do tamanho
+  inteiro; o herói tem 24,7 mil triângulos e, andando, sobe 238 KB por quadro (é o próximo a emagrecer, se o 3D seguir);
+  a bruxa virando chefe com o herói lá dentro ainda é montada num quadro só; parada com a colher pingando, as cores dela
+  sobem todo quadro (40 KB); o olho do herói parado oscila 1 pixel no zoom do celular (já era assim); e, nos 0,3 s em
+  que ela some, a luz que está na frente dela vai para trás.
+- **Para as outras frentes, só se o 3D seguir:** [mundo] o reflexo da luz na água é calculado mesmo sem água na tela
+  (0,7 ms por quadro, de noite), e o `visiblePolys` do `agua.js` guarda a conta sem olhar o giro da câmera; [estrutura]
+  o minimapa custa de 0,6 a 1,1 ms por quadro no celular emulado.
 
 ## Teste 3D, etapa 2: a Toca de pedra e luz (22 e 23/12; o dono: "Seguir para etapa 2")
 - **O que é:** a Toca inteira em 3D, lida do mesmo mapa (`caverna.tmj`, sem mudar nada): o chão (o pintor do chão do

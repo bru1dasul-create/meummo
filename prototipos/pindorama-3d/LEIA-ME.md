@@ -109,6 +109,20 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
 - Fora daqui: `src/client/novo/teste3d.ts` (liga/desliga e carrega), `src/client/novo/arte3d.ts` (o pedaço que o
   navegador baixa só com o teste ligado) e a ligação no `engine.ts` (`enter()` e `createView`).
 
+## A página de comparação (29/12)
+`pagina/`: a página só do dono com o 2.5D e o 3D lado a lado, a luta jogável e o botão que mede os quadros por segundo no
+aparelho de quem abriu. O jogo inteiro roda dentro do navegador, sem servidor e sem instalar nada; dá para mostrar assim
+qualquer pedaço do jogo por um link. Nada daqui entra no jogo, e os testes do projeto não conferem esta pasta: se o
+servidor mudar, é ao montar de novo que aparece.
+- `monta.mjs <pasta fora do projeto>`: monta tudo (o jogo com caminhos relativos, o servidor de bolso e a página).
+- `serve.mjs <pasta>`: mostra a página montada com as mesmas travas do claude.ai. `prova.cjs`: prova os botões e a medida
+  com um jogo de mentira. `fotos.cjs <pasta> <cena>`: refaz as fotos (o jogo parado no mesmo instante nas duas versões).
+- `servidor.ts`: o servidor de bolso: o mesmo mundo, as mesmas regras e os mesmos dados do servidor de verdade (`Realm`,
+  `Session`, `Tuning`) num trabalhador do navegador, com os personagens só na memória; `no/` troca os módulos do Node.
+- `bolso.js`: entra antes do jogo na página dele: o `WebSocket` de mentira, os caminhos relativos, a entrada automática, a
+  luta sozinha e a medida. `pagina.html`: a página.
+- A medida fica guardada na página (gavetas `medidas` e `erros`), e o chat lê.
+
 ## Testes
 - `tests/teste3d-camera.test.ts`: a câmera 3D cai no mesmo pixel da do 2.5D (girada ou não), o clique girado volta ao
   mesmo ponto, o encaixe das peças e o casco fechado.
@@ -131,8 +145,8 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
   `teste3d-cuca` (a malha: os cascos, os detalhes na casca, o contorno, o caldeirão, a chefe, o clarão, o sumir),
   `teste3d-cuca-luz` (o tom de cada ponto contra o do 2.5D, a tampa da saia, a conta do sumiço), `teste3d-cuca-cores` (as
   cores que chegam na placa e o que sobe a cada quadro), `teste3d-cuca-ligacao` (no `view3d.js` de verdade: a ordem em que
-  tudo é pintado, a fumaça, as luzes, duas Cucas, o caldeirão da chefe), `teste3d-vista` (o herói parado que troca de arma e
-  a sombra do fogo), `teste3d-quadro-placa` (os quadros: em que passada cai cada ponto e o que sobe para a placa),
+  tudo é pintado, a fumaça, as luzes, duas Cucas, o caldeirão da chefe), `teste3d-vista` (o herói parado que troca de arma,
+  a sombra do fogo e a poeira do pé), `teste3d-quadro-placa` (os quadros: em que passada cai cada ponto e o que sobe para a placa),
   `teste3d-cuca-leve` (o desempenho: nada vaza de um quadro para o outro e um quadro cria pouca memória),
   `teste3d-cuca-porta` (a Cuca aquecida e montada antes da porta, com o `view3d.js` de verdade; e a volta ao quadro quando a
   gravação não entende o desenho) e `teste3d-casco` (o casco rápido é igual ao do three, ponto por ponto). As ferramentas

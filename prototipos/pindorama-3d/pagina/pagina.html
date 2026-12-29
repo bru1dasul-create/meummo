@@ -1,0 +1,1217 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>Cuca: 2.5D ou 3D</title>
+    <meta
+      name="claude:search"
+      content="Comparação lado a lado do desenho 2.5D e do 3D de uma luta de jogo no navegador, a da Cuca na Toca. A pessoa arrasta a linha para comparar o mesmo instante, gira a câmera, joga a luta nas duas versões dentro da própria página e mede os quadros por segundo no aparelho. Traz o custo de cada etapa, o que falta e a recomendação."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Figtree:wght@400;600;800&display=swap"
+    />
+    <style>
+      :root {
+        color-scheme: dark;
+        --night: #21143a;
+        --purple: #38215e;
+        --cream: #f7e9cb;
+        --ink: #2a1746;
+        --broth: #b9ee52;
+        --bar-3d: #79b636;
+        --bar-2d: #a99bc6;
+        --light: #f4ecff;
+        --soft: #cbbce4;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--night);
+        color: var(--light);
+        font:
+          400 17px/1.55 Figtree,
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+        overflow-x: clip;
+        -webkit-text-size-adjust: 100%;
+      }
+      h1,
+      h2 {
+        font-family: Caprasimo, Georgia, 'Times New Roman', serif;
+        font-weight: 400;
+        line-height: 1.08;
+        margin: 0;
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(34px, 5.4vw, 52px);
+      }
+      h2 {
+        font-size: clamp(27px, 3.6vw, 38px);
+      }
+      h3 {
+        font-size: 18px;
+        font-weight: 800;
+        margin: 0;
+      }
+      p {
+        margin: 0;
+        max-width: 62ch;
+      }
+      img {
+        display: block;
+        max-width: 100%;
+      }
+      .band {
+        padding-block: clamp(34px, 5vw, 68px);
+        padding-left: max(5vw, 18px, env(safe-area-inset-left, 0px));
+        padding-right: max(5vw, 18px, env(safe-area-inset-right, 0px));
+      }
+      .inner {
+        max-width: 1180px;
+        margin-inline: auto;
+        display: grid;
+        gap: 22px;
+      }
+      .purple {
+        background: var(--purple);
+      }
+      .cream {
+        background: var(--cream);
+        color: var(--ink);
+      }
+      .small {
+        font-size: 15px;
+        color: var(--soft);
+      }
+      .cream .small {
+        color: #5d4a78;
+      }
+
+      button {
+        font: inherit;
+        font-weight: 800;
+        min-height: 48px;
+        padding: 10px 22px;
+        border-radius: 12px;
+        border: 2px solid var(--broth);
+        background: var(--broth);
+        color: #1d2b05;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      button.ghost {
+        background: transparent;
+        color: var(--broth);
+      }
+      button:focus-visible,
+      [tabindex]:focus-visible,
+      input:focus-visible {
+        outline: 3px solid #fff;
+        outline-offset: 3px;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      /* o alto: a foto arrastável */
+      .top {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .pair {
+        position: relative;
+        margin: 0;
+        aspect-ratio: 1;
+        overflow: hidden;
+        background: #120b20;
+        touch-action: pan-y;
+        cursor: ew-resize;
+        user-select: none;
+        -webkit-user-select: none;
+        --x: 50%;
+      }
+      .pair img,
+      .turn-box img,
+      .turn-box canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        pointer-events: none;
+      }
+      .pair .after {
+        clip-path: inset(0 0 0 var(--x));
+      }
+      .pair .line {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: var(--x);
+        width: 3px;
+        margin-left: -1.5px;
+        background: #fff;
+      }
+      .pair .grip {
+        position: absolute;
+        top: 50%;
+        left: var(--x);
+        width: 48px;
+        height: 48px;
+        margin: -24px 0 0 -24px;
+        border-radius: 50%;
+        background: #fff;
+        color: var(--ink);
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-size: 19px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+      }
+      .tag {
+        position: absolute;
+        top: 14px;
+        padding: 4px 12px;
+        border-radius: 9px;
+        background: rgba(20, 10, 36, 0.82);
+        font-weight: 800;
+        font-size: 16px;
+      }
+      .tag.left {
+        left: 14px;
+      }
+      .tag.right {
+        right: 14px;
+      }
+      .talk {
+        padding: 24px max(5vw, 18px) 34px;
+        display: grid;
+        gap: 18px;
+        align-content: center;
+      }
+      .scenes {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        margin-inline: calc(-1 * max(5vw, 18px));
+        padding: 2px max(5vw, 18px);
+        scrollbar-width: none;
+      }
+      .scenes button {
+        flex: none;
+        min-height: 44px;
+        padding: 8px 16px;
+        border-color: #6b4f9c;
+        background: transparent;
+        color: var(--light);
+        font-weight: 600;
+        font-size: 16px;
+      }
+      .scenes button[aria-pressed='true'] {
+        background: var(--light);
+        border-color: var(--light);
+        color: var(--ink);
+      }
+      @media (min-width: 900px) {
+        .top {
+          grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
+          min-height: min(78vh, 720px);
+        }
+        .pair {
+          aspect-ratio: auto;
+          min-height: 100%;
+        }
+        .talk {
+          padding: 40px 5vw 40px 48px;
+        }
+        .scenes {
+          flex-wrap: wrap;
+          margin: 0;
+          padding: 0;
+        }
+      }
+
+      /* a volta da câmera */
+      .side {
+        display: grid;
+        gap: 26px;
+      }
+      .turn-box {
+        position: relative;
+        margin: 0;
+        aspect-ratio: 1;
+        border-radius: 18px;
+        overflow: hidden;
+        background: #120b20;
+        touch-action: pan-y;
+        cursor: grab;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .turn-box .tag {
+        top: auto;
+        bottom: 14px;
+        left: 14px;
+      }
+      input[type='range'] {
+        width: 100%;
+        height: 44px;
+        accent-color: var(--broth);
+        margin: 0;
+      }
+      @media (min-width: 900px) {
+        .side {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+          align-items: center;
+          gap: 52px;
+        }
+        .side.swap > :first-child {
+          order: 2;
+        }
+      }
+
+      /* as barras */
+      .bars {
+        display: grid;
+        gap: 14px;
+        position: relative;
+        max-width: 820px;
+      }
+      .bar {
+        display: grid;
+        grid-template-columns: 52px minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+      }
+      .track {
+        position: relative;
+        height: 24px;
+      }
+      .track i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: 0 4px 4px 0;
+        background: var(--bar-2d);
+        width: var(--w);
+      }
+      .track i.accent {
+        background: var(--bar-3d);
+      }
+      .track b {
+        position: absolute;
+        top: 50%;
+        left: calc(var(--w) + 9px);
+        transform: translateY(-50%);
+        font-size: 18px;
+        white-space: nowrap;
+      }
+      .goal {
+        position: absolute;
+        top: -4px;
+        bottom: -4px;
+        left: calc(62px + (100% - 62px) * var(--m));
+        border-left: 1.5px dashed var(--soft);
+      }
+      .goal-name {
+        padding-left: calc(62px + (100% - 62px) * var(--m));
+        font-size: 14px;
+        color: var(--soft);
+        white-space: nowrap;
+        margin-left: -14px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        max-width: 820px;
+        font-variant-numeric: tabular-nums;
+      }
+      th,
+      td {
+        text-align: right;
+        padding: 9px 0 9px 12px;
+        border-top: 1px solid rgba(255, 255, 255, 0.16);
+        font-weight: 400;
+      }
+      th:first-child,
+      td:first-child {
+        text-align: left;
+        padding-left: 0;
+      }
+      thead th {
+        border: 0;
+        font-weight: 800;
+      }
+      .cream th,
+      .cream td {
+        border-color: rgba(42, 23, 70, 0.2);
+      }
+      .verdict {
+        font-size: 20px;
+        font-weight: 800;
+        line-height: 1.35;
+      }
+      .warning {
+        background: #5a2333;
+        border-radius: 12px;
+        padding: 12px 16px;
+        overflow-wrap: anywhere;
+      }
+
+      /* o custo */
+      .stages {
+        display: grid;
+        gap: 0;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .stages li {
+        display: grid;
+        grid-template-columns: 104px minmax(0, 1fr);
+        gap: 16px;
+        padding: 16px 0;
+        border-top: 2px solid rgba(42, 23, 70, 0.22);
+      }
+      .stages time {
+        font:
+          400 22px/1.15 Caprasimo,
+          Georgia,
+          serif;
+      }
+      .numbers {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 18px;
+        margin: 0;
+      }
+      .numbers div {
+        display: grid;
+        gap: 2px;
+        align-content: start;
+      }
+      .numbers dt {
+        order: 2;
+        font-size: 15px;
+        line-height: 1.4;
+      }
+      .numbers dd {
+        margin: 0;
+        font:
+          400 clamp(34px, 5vw, 46px)/1 Caprasimo,
+          Georgia,
+          serif;
+      }
+      .reasons {
+        margin: 0;
+        padding-left: 1.15em;
+        display: grid;
+        gap: 10px;
+        max-width: 64ch;
+      }
+      blockquote {
+        margin: 0;
+        font:
+          400 clamp(21px, 2.6vw, 28px)/1.28 Caprasimo,
+          Georgia,
+          serif;
+        max-width: 34ch;
+      }
+
+      /* o jogo por cima da página */
+      #stage {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: #0d0818;
+        overflow: hidden;
+      }
+      #stage[hidden] {
+        display: none;
+      }
+      .table {
+        position: absolute;
+        inset: 0;
+        display: flex;
+      }
+      .table nav {
+        flex: none;
+        width: 50px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 8px 3px;
+        background: #170d2a;
+      }
+      .table nav button {
+        width: 44px;
+        min-height: 44px;
+        padding: 0;
+        border-color: #6b4f9c;
+        background: #2a1746;
+        color: var(--light);
+        font-size: 20px;
+        line-height: 1;
+      }
+      .table .screen {
+        position: relative;
+        flex: 1;
+      }
+      .table iframe {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        display: block;
+        background: #0d0818;
+      }
+      #loading {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 14px;
+        background: #170d2a;
+        text-align: center;
+        padding: 20px;
+      }
+      #loading[hidden],
+      #strip[hidden] {
+        display: none;
+      }
+      progress {
+        width: min(300px, 60vw);
+        height: 10px;
+        accent-color: var(--broth);
+      }
+      #strip {
+        position: absolute;
+        left: 50%;
+        bottom: 10px;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: 96%;
+        background: rgba(20, 10, 36, 0.9);
+        border-radius: 10px;
+        padding: 7px 14px;
+        font-weight: 800;
+        font-size: 15px;
+        text-align: center;
+        pointer-events: none;
+      }
+      /* (celular em pé: o jogo é deitado; é só virar o celular) */
+      .rotate {
+        display: none;
+        font-weight: 800;
+        font-size: 22px;
+        color: var(--broth);
+      }
+      @media (orientation: portrait) and (max-width: 760px) {
+        .rotate {
+          display: block;
+        }
+        .table {
+          inset: 0 auto auto 0;
+          width: 100vh;
+          width: 100dvh;
+          height: 100vw;
+          height: 100dvw;
+          transform-origin: 0 0;
+          transform: rotate(90deg) translateY(-100%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <figure
+        class="pair"
+        id="pair"
+        role="slider"
+        tabindex="0"
+        aria-label="Linha entre o 2.5D e o 3D"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="50"
+      >
+        <img class="before" id="photo2d" src="fotos/aviso-2d.webp" alt="A luta com a Cuca na Toca, desenhada em 2.5D" />
+        <img class="after" id="photo3d" src="fotos/aviso-3d.webp" alt="O mesmo instante da luta, em 3D" />
+        <span class="tag left">2.5D</span><span class="tag right">3D</span> <span class="line"></span
+        ><span class="grip" aria-hidden="true">‹ ›</span>
+      </figure>
+      <div class="talk">
+        <h1>Cuca: 2.5D ou 3D?</h1>
+        <p id="caption"></p>
+        <div class="scenes" id="scenes" role="group" aria-label="Cena"></div>
+        <div class="buttons">
+          <button id="play3d">Jogar em 3D</button><button id="play2d" class="ghost">Jogar em 2.5D</button>
+        </div>
+        <p class="small">
+          O jogo abre aqui mesmo, deitado, sem instalar nada. Na primeira vez baixa uns <span id="weight">6</span> MB.
+          Aqui a vida enche sozinha: dá para lutar à vontade.
+        </p>
+      </div>
+    </header>
+
+    <section class="band purple">
+      <div class="inner side">
+        <div style="display: grid; gap: 16px">
+          <h2>Só o 3D gira</h2>
+          <p>
+            No 2.5D cada coisa é pintada para um ângulo só. No 3D a câmera dá a volta inteira no meio da luta. Arraste a
+            foto para girar; no jogo, use as setas ↺ e ↻ no alto da tela.
+          </p>
+          <p class="small">
+            Esta é a maior diferença entre os dois. Na câmera de sempre, os dois são parecidos de propósito: o 3D copia
+            a pintura do 2.5D e muda a luz e as sombras.
+          </p>
+        </div>
+        <div>
+          <figure class="turn-box" id="turn-box">
+            <canvas id="turn" role="img" aria-label="A Toca em 3D vista de vários lados"></canvas
+            ><span class="tag" id="degrees">0°</span>
+          </figure>
+          <input type="range" id="turn-range" min="0" max="23" value="0" aria-label="Girar a câmera" />
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="measure-here">
+      <div class="inner">
+        <h2>Passa de 30 quadros por segundo no seu celular?</h2>
+        <p>
+          É a régua que combinamos, e só o seu aparelho responde. O jogo luta sozinho nas duas versões e conta os
+          quadros. Leva pouco mais de um minuto: não troque de aplicativo e, se a tela escurecer, toque nela.
+        </p>
+        <div class="buttons">
+          <button id="measure">Medir neste aparelho</button
+          ><button id="copy" class="ghost" hidden>Copiar o resultado</button>
+        </div>
+        <div id="result" aria-live="polite" style="display: grid; gap: 22px"></div>
+        <p class="small">
+          O resultado fica guardado nesta página, para o Claude ler: os quadros por segundo, o tamanho da tela, o
+          navegador e o nome do chip de vídeo. Nada mais.
+        </p>
+      </div>
+    </section>
+
+    <section class="band purple">
+      <div class="inner side">
+        <div style="display: grid; gap: 16px">
+          <h2>A Cuca 3D ficou 3,5 vezes mais leve</h2>
+          <p>
+            Era o ponto fraco no celular. A prévia de 26/12 gastava 6,6 milésimos de segundo por quadro só com ela. A
+            versão desta página gasta 1,9, e com o desenho mais fiel.
+          </p>
+          <p class="small">
+            Para 30 quadros por segundo, o quadro inteiro tem 33 milésimos. Medido num celular imitado, com o
+            processador 4 vezes mais lento.
+          </p>
+        </div>
+        <div class="bars" id="lighter"></div>
+      </div>
+    </section>
+
+    <section class="band cream">
+      <div class="inner">
+        <h2>O que o 3D custou até aqui</h2>
+        <ol class="stages">
+          <li>
+            <time>17 e 18/12</time>
+            <div>
+              <h3>Etapa 1: o herói</h3>
+              <p>O mesmo esqueleto e as mesmas animações, em 3D, e a câmera girando.</p>
+            </div>
+          </li>
+          <li>
+            <time>19 a 23/12</time>
+            <div>
+              <h3>Etapa 2: a Toca</h3>
+              <p>Chão, 44 pedras e objetos; o fogo do caldeirão que ilumina e faz sombra; o escuro e a névoa.</p>
+            </div>
+          </li>
+          <li>
+            <time>23 a 29/12</time>
+            <div>
+              <h3>Etapa 3: a Cuca</h3>
+              <p>Corpo, golpes, cantiga e desmaio; depois, o peso no celular e a pintura fiel ao 2.5D.</p>
+            </div>
+          </li>
+        </ol>
+        <dl class="numbers">
+          <div>
+            <dt>dias de calendário</dt>
+            <dd>13</dd>
+          </div>
+          <div>
+            <dt>linhas de código do desenho 3D</dt>
+            <dd id="code-lines">9,5 mil</dd>
+          </div>
+          <div>
+            <dt>linhas de testes só do 3D</dt>
+            <dd id="test-lines">7,3 mil</dd>
+          </div>
+          <div>
+            <dt>peças feitas: a Toca, a Cuca e o herói (ele ainda sem as tatuagens e o cordão)</dt>
+            <dd>3</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="band cream" style="padding-top: 0">
+      <div class="inner">
+        <h2>O que faltaria para um jogo inteiro</h2>
+        <div style="overflow-x: auto">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Parte</th>
+                <th scope="col">No 2.5D</th>
+                <th scope="col">Em 3D</th>
+              </tr>
+            </thead>
+            <tbody id="missing"></tbody>
+          </table>
+        </div>
+        <p>
+          Passei os outros bichos e uma pessoa pela máquina que fez a Cuca, sem mudar nada. De 9, saíram 2 (o tatu e o
+          marimbondo), com defeito. Cada um precisa de trabalho próprio.
+        </p>
+        <p>
+          <strong>Estimativa minha, não medida:</strong> no ritmo destas três etapas, levar o que já existe para 3D toma
+          de 6 a 10 semanas, sem lugar, bicho ou missão nova nesse tempo. Um jogo novo do zero seria mais que isso.
+        </p>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="inner side">
+        <div style="display: grid; gap: 20px">
+          <h2>Minha recomendação: ficar no 2.5D</h2>
+          <ul class="reasons">
+            <li>
+              <strong>O jogador ganha pouco.</strong> Na câmera de sempre, os dois são quase iguais. A diferença grande
+              é girar.
+            </li>
+            <li>
+              <strong>Você paga em tudo.</strong> Cada bicho, lugar e golpe novo passa a dar mais trabalho e a pesar
+              mais no celular.
+            </li>
+            <li>
+              <strong>O risco é conhecido.</strong> As tentativas anteriores pararam por excesso de tamanho. Recomeçar
+              em 3D adia de novo o dia de ter gente jogando.
+            </li>
+          </ul>
+          <p>
+            Nada se perde: a Toca em 3D continua guardada no jogo, atrás da chave #3d. O que me faria mudar de ideia: o
+            3D passar de 30 com folga no seu celular e você, jogando, achar que é outro jogo.
+          </p>
+          <p>
+            Há um meio-termo: ligar o 3D para todo mundo só nesta luta. Falta a pintura fina do herói, coisa de dias. O
+            preço vem depois: cada arma e golpe novo teria de funcionar nos dois desenhos.
+          </p>
+        </div>
+        <div style="display: grid; gap: 18px">
+          <h3>A pergunta da Parada 3</h3>
+          <blockquote>O 3D é claramente melhor que o 2.5D, a ponto de valer começar um jogo novo em 3D?</blockquote>
+          <p>Empate ou dúvida: fica o 2.5D. Jogue, meça e me responda no chat.</p>
+        </div>
+      </div>
+    </section>
+
+    <div id="stage" hidden>
+      <div class="table">
+        <nav>
+          <button id="leave" aria-label="Voltar para a página" title="Voltar para a página">✕</button
+          ><button id="again" aria-label="Recomeçar a luta" title="Recomeçar a luta">↻</button>
+        </nav>
+        <div class="screen">
+          <iframe id="game" title="A luta com a Cuca" allow="fullscreen; autoplay"></iframe>
+          <div id="loading">
+            <strong id="step">Carregando o jogo</strong><progress id="progress" max="100" value="0"></progress
+            ><span class="small" id="downloaded"></span><span class="rotate">Vire o celular de lado</span>
+          </div>
+          <div id="strip" hidden></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      {
+        const $ = (id) => document.getElementById(id);
+        const el = (tag, text, cls) => {
+          const e = document.createElement(tag);
+          if (text !== undefined) e.textContent = text;
+          if (cls) e.className = cls;
+          return e;
+        };
+        const br = (n, d = 0) =>
+          Number(n).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+        // ------------------------------------------------------------ as cenas lado a lado
+        const SCENES = [
+          {
+            id: 'aviso',
+            name: 'Aviso do golpe',
+            text: 'O mesmo instante da luta, desenhado dos dois jeitos: arraste a linha. Repare no fogo: no 3D ele clareia o chão e as pedras e faz sombra.',
+          },
+          {
+            id: 'cantando',
+            name: 'Cantiga',
+            text: 'A Cuca cantando para o herói dormir. A pose, as notas e a pintura dela são as mesmas; mudam a luz e o volume das pedras.',
+          },
+          {
+            id: 'mexendo',
+            name: 'Mexendo o caldo',
+            text: 'De dia, ela só cuida do caldeirão. No 3D a sombra dela cai do lado contrário do fogo. O herói 3D ainda está sem as tatuagens, o cordão e a estampa da bermuda.',
+          },
+          {
+            id: 'caida',
+            name: 'Vencida',
+            text: 'A Cuca desmaiada depois da luta. É a pose mais difícil para o 3D: o corpo todo dobrado no chão.',
+          },
+        ];
+        const pair = $('pair');
+        const setLine = (x) => {
+          x = Math.max(0, Math.min(100, x));
+          pair.style.setProperty('--x', x + '%');
+          pair.setAttribute('aria-valuenow', Math.round(x));
+        };
+        let dragging = false;
+        const follow = (e) => {
+          const r = pair.getBoundingClientRect();
+          setLine(((e.clientX - r.left) / r.width) * 100);
+        };
+        pair.addEventListener('pointerdown', (e) => {
+          dragging = true;
+          try {
+            pair.setPointerCapture(e.pointerId);
+          } catch {}
+          follow(e);
+        });
+        pair.addEventListener('pointermove', (e) => {
+          if (dragging) follow(e);
+        });
+        for (const t of ['pointerup', 'pointercancel'])
+          pair.addEventListener(t, () => {
+            dragging = false;
+          });
+        pair.addEventListener('keydown', (e) => {
+          const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key];
+          if (d) {
+            e.preventDefault();
+            setLine(Number(pair.getAttribute('aria-valuenow')) + d);
+          }
+        });
+        const showScene = (c) => {
+          $('photo2d').src = `fotos/${c.id}-2d.webp`;
+          $('photo3d').src = `fotos/${c.id}-3d.webp`;
+          $('photo2d').alt = `${c.name}, em 2.5D`;
+          $('photo3d').alt = `${c.name}, em 3D`;
+          $('caption').textContent = c.text;
+          for (const b of $('scenes').children) b.setAttribute('aria-pressed', String(b.dataset.id === c.id));
+        };
+        for (const c of SCENES) {
+          const b = el('button', c.name);
+          b.type = 'button';
+          b.dataset.id = c.id;
+          b.addEventListener('click', () => showScene(c));
+          $('scenes').append(b);
+        }
+        showScene(SCENES[0]);
+
+        // ------------------------------------------------------------ a volta da câmera
+        const N = 24,
+          turnCanvas = $('turn'),
+          g2 = turnCanvas.getContext('2d'),
+          turnFrames = [];
+        let current = 0;
+        const showTurn = (i) => {
+          current = ((i % N) + N) % N;
+          $('turn-range').value = current;
+          $('degrees').textContent = `${current * (360 / N)}°`;
+          // (a foto que ainda não chegou: a mais perto que já veio)
+          for (let d = 0; d < N; d++)
+            for (const k of [current - d, current + d]) {
+              const im = turnFrames[((k % N) + N) % N];
+              if (im && im.complete && im.naturalWidth) {
+                if (turnCanvas.width !== im.naturalWidth) {
+                  turnCanvas.width = im.naturalWidth;
+                  turnCanvas.height = im.naturalHeight;
+                }
+                g2.drawImage(im, 0, 0);
+                return;
+              }
+            }
+        };
+        const loadTurn = () => {
+          for (let i = 0; i < N; i++) {
+            const im = new Image();
+            im.onload = () => {
+              if (i === current || !turnCanvas.dataset.ok) {
+                turnCanvas.dataset.ok = 1;
+                showTurn(current);
+              }
+            };
+            im.src = `fotos/volta-${String(i).padStart(2, '0')}.webp`;
+            turnFrames[i] = im;
+          }
+        };
+        if (document.readyState === 'complete') loadTurn();
+        else addEventListener('load', loadTurn);
+        $('turn-range').addEventListener('input', (e) => showTurn(Number(e.target.value)));
+        const turnBox = $('turn-box');
+        let from = null;
+        turnBox.addEventListener('pointerdown', (e) => {
+          from = { x: e.clientX, q: current };
+          try {
+            turnBox.setPointerCapture(e.pointerId);
+          } catch {}
+        });
+        turnBox.addEventListener('pointermove', (e) => {
+          if (from) showTurn(from.q + Math.round((e.clientX - from.x) / (turnBox.clientWidth / N)));
+        });
+        for (const t of ['pointerup', 'pointercancel'])
+          turnBox.addEventListener(t, () => {
+            from = null;
+          });
+
+        // ------------------------------------------------------------ onde o resultado fica guardado
+        let store = null;
+        const storeReady = (async () => {
+          try {
+            store = window.claude && window.claude.use ? await window.claude.use('db') : null;
+          } catch {
+            store = null;
+          }
+          return store;
+        })();
+        const keep = async (drawer, data) => {
+          const db = await Promise.race([storeReady, wait(45000).then(() => null)]);
+          if (!db) return false;
+          const row = { ...data, quando: new Date().toLocaleString('pt-BR'), t: Date.now() };
+          for (const pause of [0, 2500]) {
+            if (pause) await wait(pause);
+            try {
+              await db.collection(drawer).add(row);
+              return true;
+            } catch {}
+          }
+          return false;
+        };
+        const device = () => ({
+          navegador: navigator.userAgent.slice(0, 260),
+          tela: `${screen.width}x${screen.height} ${Math.round(devicePixelRatio * 100) / 100}x`,
+          nucleos: navigator.hardwareConcurrency || 0,
+        });
+        let reports = 0;
+        const report = (where, text) => {
+          if (reports++ < 6) keep('erros', { onde: where, texto: String(text).slice(0, 1500), ...device() });
+        };
+
+        // ------------------------------------------------------------ o jogo por cima da página
+        const stage = $('stage'),
+          gameFrame = $('game');
+        // (quanto cada versão baixa, em MB: medido)
+        const weight = { '2d': 8.5, '3d': 9.1 };
+        let running = null;
+        $('weight').textContent = br(Math.round(weight['3d']));
+        const openGame = (mode, extra, onMessage) => {
+          running = { mode, extra, onMessage };
+          stage.hidden = false;
+          document.documentElement.style.overflow = 'hidden';
+          $('loading').hidden = false;
+          $('strip').hidden = true;
+          $('progress').value = 0;
+          $('step').textContent = 'Carregando o jogo';
+          $('downloaded').textContent = '';
+          gameFrame.src = 'about:blank';
+          // (a pausa: o jogo de antes solta a memória do vídeo antes de o outro abrir)
+          setTimeout(() => {
+            if (running && running.onMessage === onMessage) {
+              gameFrame.src = `jogo/index.html#${mode}${extra}`;
+              gameFrame.focus();
+            }
+          }, 60);
+        };
+        const closeGame = () => {
+          const a = running;
+          running = null;
+          stage.hidden = true;
+          document.documentElement.style.overflow = '';
+          gameFrame.src = 'about:blank';
+          try {
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+          } catch {}
+          return a;
+        };
+        const fullScreen = () => {
+          try {
+            const p = stage.requestFullscreen && stage.requestFullscreen();
+            if (p)
+              p.then(() => {
+                try {
+                  const o = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape');
+                  if (o) o.catch(() => {});
+                } catch {}
+              }).catch(() => {});
+          } catch {}
+        };
+        const STEPS = {
+          'carregando o jogo': 'Carregando o jogo',
+          'indo para a Toca': 'Entrando na Toca',
+          'preparando o 3D': 'Montando o 3D',
+        };
+        addEventListener('message', (e) => {
+          const m = e.data;
+          if (!running || !m || m.pindorama !== 1 || e.source !== gameFrame.contentWindow) return;
+          if (m.k === 'baixou') {
+            const t = weight[running.mode];
+            $('progress').value = Math.min(97, (100 * m.mb) / t);
+            $('downloaded').textContent = `${br(Math.min(m.mb, t), 1)} de ${br(t, 1)} MB`;
+          } else if (m.k === 'passo') {
+            $('step').textContent = STEPS[m.texto] || 'Carregando';
+          } else if (m.k === 'pronto') {
+            $('loading').hidden = true;
+            gameFrame.focus();
+          }
+          if (running.onMessage) running.onMessage(m);
+        });
+        const play = (mode) => {
+          let ready = false;
+          openGame(mode, '&fps', (m) => {
+            if (m.k === 'pronto') ready = true;
+            if (m.k !== 'erro') return;
+            report('jogando em ' + mode, m.texto);
+            if (!ready) {
+              $('step').textContent = 'O jogo não abriu neste aparelho. O erro já ficou anotado para o Claude.';
+              $('downloaded').textContent = String(m.texto).slice(0, 160);
+            }
+          });
+          fullScreen();
+        };
+        $('play3d').addEventListener('click', () => play('3d'));
+        $('play2d').addEventListener('click', () => play('2d'));
+        $('again').addEventListener('click', () => {
+          if (running && !measuring) openGame(running.mode, running.extra, running.onMessage);
+        });
+        $('leave').addEventListener('click', () => {
+          const a = closeGame();
+          if (a && a.giveUp) a.giveUp();
+        });
+        addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !stage.hidden) $('leave').click();
+        });
+
+        // ------------------------------------------------------------ medir
+        let measuring = false,
+          last = null;
+        // (o 3D aquece mais: até 11 s para a qualidade automática descer, se o aparelho pedir)
+        const SECONDS = 15,
+          WARM_UP = { '2d': 5, '3d': 12 };
+        let wakeLock = null;
+        const keepAwake = async (on) => {
+          try {
+            if (on) wakeLock = await navigator.wakeLock.request('screen');
+            else if (wakeLock) {
+              await wakeLock.release();
+              wakeLock = null;
+            }
+          } catch {}
+        };
+        const run = (mode, order) =>
+          new Promise((resolve, reject) => {
+            const finish = (f, v) => {
+              clearTimeout(timeout);
+              clearInterval(clock);
+              f(v);
+            };
+            const timeout = setTimeout(() => finish(reject, new Error('demorou demais')), 240000);
+            let t0 = 0;
+            const clock = setInterval(() => {
+              if (t0) {
+                const left = Math.max(0, Math.ceil(SECONDS + WARM_UP[mode] + 1 - (performance.now() - t0) / 1000));
+                $('strip').textContent =
+                  `Medindo o ${mode === '3d' ? '3D' : '2.5D'} (${order} de 2): faltam ${left} s. Se a tela escurecer, toque nela.`;
+              }
+            }, 250);
+            openGame(mode, `&medir=${SECONDS}&aquece=${WARM_UP[mode]}&cuca=9000`, (m) => {
+              if (m.k === 'pronto') {
+                t0 = performance.now();
+                $('strip').hidden = false;
+              } else if (m.k === 'medida') finish(resolve, m.medida);
+              else if (m.k === 'erro') {
+                report('medindo em ' + mode, m.texto);
+                finish(reject, new Error(String(m.texto).slice(0, 200)));
+              }
+            });
+            running.giveUp = () => finish(reject, new Error('parou no meio'));
+          });
+        const bar = (name, value, max, cls, digits) => {
+          const l = el('div', undefined, 'bar'),
+            t = el('div', undefined, 'track'),
+            i = el('i', undefined, cls);
+          l.style.setProperty('--w', `${Math.min(78, (78 * value) / max)}%`);
+          t.append(i, el('b', br(value, digits)));
+          l.append(el('span', name), t);
+          return l;
+        };
+        const showResult = (r) => {
+          const R = $('result'),
+            a = r.m2d,
+            b = r.m3d,
+            max = Math.max(60, a.fps, b.fps);
+          const box = el('div', undefined, 'bars');
+          box.style.setProperty('--m', String((0.78 * 30) / max));
+          box.append(bar('2.5D', a.fps, max, '', 0), bar('3D', b.fps, max, 'accent', 0), el('span', undefined, 'goal'));
+          const passed = b.fps >= 30,
+            loss = Math.round(100 * (1 - b.fps / a.fps));
+          const v = el(
+            'p',
+            passed
+              ? loss <= 5
+                ? 'Passou: o 3D fica acima de 30 e empata com o 2.5D neste aparelho.'
+                : `Passou de 30, mas o 3D roda ${loss}% mais devagar que o 2.5D neste aparelho.`
+              : `Não passou: o 3D fica em ${br(b.fps)} quadros por segundo neste aparelho.`,
+            'verdict',
+          );
+          const T = el('table'),
+            h = T.createTHead().insertRow(),
+            c = T.createTBody();
+          for (const x of ['Na luta', '2.5D', '3D']) {
+            const th = el('th', x);
+            th.scope = 'col';
+            h.append(th);
+          }
+          for (const [n, x, y] of [
+            ['Quadros por segundo (média)', br(a.fps, 1), br(b.fps, 1)],
+            ['Nos piores momentos', br(a.fpsLento, 1), br(b.fpsLento, 1)],
+            ['Quadros abaixo de 30', br(a.abaixoDe30, 0) + '%', br(b.abaixoDe30, 0) + '%'],
+            ['Pior engasgo (milésimos)', br(a.pior), br(b.pior)],
+            ['Trabalho por quadro (milésimos)', br(a.trabalho, 1), br(b.trabalho, 1)],
+            ['Qualidade no fim', '–', { alta: 'alta', media: 'média', baixa: 'baixa' }[b.nivel] || '–'],
+          ]) {
+            const l = c.insertRow();
+            l.append(el('td', n), el('td', x), el('td', y));
+          }
+          const name = el('div', 'meta: 30', 'goal-name');
+          name.style.setProperty('--m', String((0.78 * 30) / max));
+          R.replaceChildren(
+            v,
+            el('h3', 'Quadros por segundo na luta'),
+            box,
+            name,
+            T,
+            el(
+              'p',
+              `Medido em ${r.quando}, com a tela em ${b.tela}.${r.guardado === false ? ' Não consegui guardar na página: use “Copiar o resultado” e cole no chat.' : ''}`,
+              'small',
+            ),
+          );
+          $('copy').hidden = false;
+          last = r;
+        };
+        $('measure').addEventListener('click', async () => {
+          if (measuring) return;
+          measuring = true;
+          $('measure').disabled = true;
+          $('again').hidden = true;
+          fullScreen();
+          keepAwake(true);
+          try {
+            const m2d = await run('2d', 1),
+              m3d = await run('3d', 2);
+            const r = { m2d, m3d, quando: new Date().toLocaleString('pt-BR') };
+            closeGame();
+            showResult(r);
+            r.guardado = await keep('medidas', { m2d, m3d, ...device() });
+            showResult(r);
+            try {
+              localStorage.setItem('pindorama:medida', JSON.stringify(r));
+            } catch {}
+          } catch (e) {
+            closeGame();
+            $('result').replaceChildren(
+              el(
+                'p',
+                e.message === 'parou no meio'
+                  ? 'Você saiu antes do fim. Para medir, deixe o jogo lutar até ele fechar sozinho.'
+                  : `Não deu para medir: ${e.message}. Tente de novo com a tela ligada.`,
+                'warning',
+              ),
+            );
+          } finally {
+            measuring = false;
+            keepAwake(false);
+            $('measure').disabled = false;
+            $('again').hidden = false;
+            $('measure-here').scrollIntoView({ block: 'start' });
+          }
+        });
+        $('copy').addEventListener('click', async () => {
+          const t =
+            last &&
+            `2.5D: ${last.m2d.fps} fps (piores ${last.m2d.fpsLento}) | 3D: ${last.m3d.fps} fps (piores ${last.m3d.fpsLento}, qualidade ${last.m3d.nivel}) | tela ${last.m3d.tela} | ${last.m3d.placa}`;
+          try {
+            await navigator.clipboard.writeText(t);
+            $('copy').textContent = 'Copiado';
+          } catch {
+            $('copy').textContent = 'Não deu para copiar';
+          }
+          setTimeout(() => {
+            $('copy').textContent = 'Copiar o resultado';
+          }, 2200);
+        });
+        try {
+          const r = JSON.parse(localStorage.getItem('pindorama:medida') || 'null');
+          if (r && r.m2d && r.m3d) showResult(r);
+        } catch {}
+
+        // ------------------------------------------------------------ os números fixos
+        $('lighter').append(
+          bar('Antes', 6.6, 6.6, '', 1),
+          bar('Agora', 1.9, 6.6, 'accent', 1),
+          el('p', 'Milésimos de segundo por quadro, só a Cuca. Menos é melhor.', 'small'),
+        );
+        for (const [a, b, c] of [
+          ['Herói', '1', 'Falta a pintura fina'],
+          ['Chefe', '1, a Cuca', 'Pronta'],
+          ['Bichos', '8 tipos', 'Nenhum'],
+          ['Moradores', '5', 'Nenhum'],
+          ['Lugares', '3 mapas', 'Só a Toca'],
+          ['Golpes e efeitos', 'Todos', 'Pinturas em pé'],
+        ]) {
+          const l = $('missing').insertRow();
+          l.append(el('td', a), el('td', b), el('td', c));
+        }
+      }
+    </script>
+  </body>
+</html>
