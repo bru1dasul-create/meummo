@@ -18,7 +18,7 @@ export function boardProps<D extends { kind: string; x?: number; y?: number; x0?
 ): { list: { d: D; fl: Painter; x: number; y: number; push: number }[]; missing: string[] };
 export type WindowCandidate = { x: number; y: number; hero?: boolean; covered?: boolean };
 export function pickWindows<T extends WindowCandidate>(list: T[], max?: number): T[];
-export const ORDER: { rocks: number; figures: number; rocksWindow: number; fine: number; coarse: number; back: number; boards: number; bichos: number; ghosts: number };
+export const ORDER: { rocks: number; figures: number; rocksWindow: number; fine: number; coarse: number; back: number; boards: number; under: number; bichos: number };
 export const MAX_WINDOWS: number;
 export const WINDOW: Record<string, { value: unknown }>;
 export const WINDOW_GLSL: string;

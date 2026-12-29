@@ -43,19 +43,23 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
     por uns quadros: `hold`; quem entra nela é decidido em `atlasPick`: com a câmera nova, só os até meia tela fora da
     tela; andando, quem já está fica, para não repintar na beirada; cada um pinta 1 ponto além do lugar dele, para as
     emendas não deixarem linha) e a das camadas que mudam todo quadro (`always`: o fogo, as bolhas, os brilhos e o
-    efeito de subir de nível e de beber, atrás e na frente do boneco). Cada camada sobe só a caixa do que pinta
+    efeito de subir de nível e de beber, atrás e na frente do boneco). Só o que é 90% cheio ou mais esconde o que está
+    atrás (`MIDDLE`); o macio (a fumaça, a beirada, o que está aberto pela janela) mistura depois dos bichos, ou antes
+    (`under`), quando está atrás de um que some ou aparece. Cada camada sobe só a caixa do que pinta
     (`paintBounds`: a pintura roda numa tela de mentira que anota onde pintaria). O efeito de nível vai em três
     (`fxParts`): a frente, o alto de trás e uma faixa de baixo deitada a 2 cm do chão (`FX_FLOOR`: atrás do pé mesmo no
     meio do passo, e sem entrar no chão; um quadro pode ir inclinado, com o empurrão `[embaixo, em cima]`).
   - `js/bolas3d.js`: as bolas das sombras dos bonecos pelo fogo (as mesmas da sombra deles no 2.5D; quem ganha sombra
-    quando o fogo não dá para todos: `pickShadowGroups`, o herói primeiro).
+    quando o fogo não dá para todos: `pickShadowGroups`, o herói primeiro, depois quem está na tela). A da chefe é do
+    tamanho dela, e quem sai da tela continua fazendo sombra enquanto está na luz do fogo.
   - `js/qualidade3d.js`: os níveis (`?q3d=alta|media|baixa`) e a descida automática.
-- Etapa 3 (a Cuca em 3D, 23 a 26/12): o desenho 2.5D dela (`cuca.js`, sem mudar nada) é gravado a cada quadro e vira uma
+- Etapa 3 (a Cuca em 3D, 23 a 29/12): o desenho 2.5D dela (`cuca.js`, sem mudar nada) é gravado a cada quadro e vira uma
   malha 3D só.
   - `js/gravacao3d.js`: a gravação (`captureCreature`). O desenho roda inteiro com uma câmera que guarda o ponto 3D de
     cada ponto da tela e um canvas de mentira; cada coisa pintada vira uma peça (volume, braço, pelo, polígono, elipse,
     risco, risco com contorno, brilho), com o volume dono dela, e `seq` guarda a ordem da pintura. Os detalhes vêm do
-    ângulo da câmera do jogo; a mão da colher, da câmera de sempre. A ordem das partes (a saia, o braço de lá, o tronco, a
+    ângulo e do zoom da câmera do jogo (de longe o 2.5D pinta menos coisas, e nenhum risco com menos de 1 pixel); a mão da
+    colher, da câmera de sempre. A ordem das partes (a saia, o braço de lá, o tronco, a
     colher, a cabeça) é a conta do 2.5D feita da câmera que grava: enquanto grava, o `PD.creatures.byDepth` é trocado por
     ela. `paintOrder` faz mais dois acertos: as notas da cantiga que passam atrás dela vão antes do corpo (em qualquer
     câmera: a única diferença de propósito do 2.5D, que as pinta por cima, apagadas) e, girando, com a colher na mão do
@@ -65,10 +69,15 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
     casco 3D (guardado e encaixado de novo enquanto a forma não muda; o pequeno e redondo, um elipsoide), o braço e a
     colher viram tubos, e o detalhe vai até a casca do volume dele pela linha de visão (o lugar na tela é o do 2.5D; fora
     do volume, para na beirada, onde o 2.5D recorta). O que fica dentro da boca do caldeirão vai para uma fatia fina na
-    frente do quadro dele (`pullInside`: só na profundidade, na mesma ordem).
+    frente do quadro dele (`pullInside`: só na profundidade, na mesma ordem). A luz da tampa de um volume aberto em cima (a
+    saia) vai por igual na altura toda (`LID_LIGHT`): sem isso o meio dela escurecia como uma cúpula.
   - `js/pintura3d.js`: os dois materiais da malha (um programa só). A passada da cor confere a fundura com o resto do mundo
     e não escreve a dela: dentro da Cuca, quem o 2.5D pinta depois fica por cima. Logo depois, a passada do fundo escreve
-    a fundura de verdade, para o que é desenhado depois dela. O contorno é uma cópia da peça, alargada na tela.
+    a fundura de verdade, para o que é desenhado depois dela. O contorno é uma cópia da peça, alargada na tela. Sumindo ou
+    aparecendo (`uFade`), o miolo dessa cópia some primeiro, para não escurecer a cor de cima.
+  - No `js/view3d.js`: `_updateBichos` (grava e monta cada uma, da mais longe para a mais perto; `_behind` diz se alguma está
+    sumindo e se há uma luz atrás dela), `_faceSmoke` (a fumaça de virar chefe, metade atrás e metade na frente da câmera de
+    agora), `_nearProp` (o caldeirão mais perto da chefe) e `wearing` (o boneco parado que troca de arma é montado de novo).
   - `js/casco3d.js`: o casco convexo de uma nuvem de pontos (`hullTris`), para os volumes da Cuca e as peças do Birim. São os
     mesmos triângulos do `ConvexHull` do three, na mesma ordem, umas 5 vezes mais rápido e sem deixar lixo.
   - `?cuca=cartaz` volta à Cuca em quadro (para comparar). Se a gravação der erro, ou não entender alguma coisa do desenho,
@@ -120,6 +129,10 @@ Birim e a mesma câmera. Três etapas, cada uma termina numa pergunta de sim ou 
   a ponto, em todas as poses, de todos os lados, girada e na luta inteira), `teste3d-cuca-gravacao` (a gravação entende o
   desenho inteiro, a ordem da pintura, os braços e as notas com a câmera girada, nada da Cuca nem do 2.5D muda),
   `teste3d-cuca` (a malha: os cascos, os detalhes na casca, o contorno, o caldeirão, a chefe, o clarão, o sumir),
+  `teste3d-cuca-luz` (o tom de cada ponto contra o do 2.5D, a tampa da saia, a conta do sumiço), `teste3d-cuca-cores` (as
+  cores que chegam na placa e o que sobe a cada quadro), `teste3d-cuca-ligacao` (no `view3d.js` de verdade: a ordem em que
+  tudo é pintado, a fumaça, as luzes, duas Cucas, o caldeirão da chefe), `teste3d-vista` (o herói parado que troca de arma e
+  a sombra do fogo), `teste3d-quadro-placa` (os quadros: em que passada cai cada ponto e o que sobe para a placa),
   `teste3d-cuca-leve` (o desempenho: nada vaza de um quadro para o outro e um quadro cria pouca memória),
   `teste3d-cuca-porta` (a Cuca aquecida e montada antes da porta, com o `view3d.js` de verdade; e a volta ao quadro quando a
   gravação não entende o desenho) e `teste3d-casco` (o casco rápido é igual ao do three, ponto por ponto). As ferramentas

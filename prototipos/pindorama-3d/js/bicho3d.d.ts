@@ -4,7 +4,7 @@ import type { CaptureFrame } from './gravacao3d.js';
 
 export class Bicho3D {
   /** `mats`: os materiais da pintura (paintMaterials, pintura3d.js). */
-  constructor(mats: { color: THREE.ShaderMaterial; depth: THREE.ShaderMaterial; ghost: THREE.ShaderMaterial });
+  constructor(mats: { color: THREE.ShaderMaterial; depth: THREE.ShaderMaterial });
   group: THREE.Group;
   /** A passada da cor e a do fundo (a mesma geometria). */
   mesh: THREE.Mesh;
@@ -24,8 +24,8 @@ export class Bicho3D {
   uploads: number;
   /** A transparência do bicho todo (1: opaco). */
   fade: number;
-  /** Muda a transparência (sumindo, ele não esconde ninguém); `late`: pintado com as camadas transparentes. */
-  setFade(k: number, late?: boolean): void;
+  /** Muda a transparência (sumindo ou aparecendo; ele continua escrevendo a profundidade). */
+  setFade(k: number): void;
   /** O volume, braço ou null de cada peça do quadro: o trecho dele nos pontos (vS a vE) e nos triângulos (iS a iE). */
   owners: ({ vS: number; vE: number; iS: number; iE: number } | null)[];
   /** O lugar dela na ordem de desenho: a cor e, logo depois, o fundo. */

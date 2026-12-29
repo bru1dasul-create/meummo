@@ -7,10 +7,16 @@
 // onde o 2.5D o pintaria (um passo de lado = zoom px; um cm de altura = zoom·cos(30°) px), e a profundidade cresce com a
 // altura como a de um corpo de pé (nunca uma profundidade só: a cabeça da Cuca não é cortada pela pedra de trás). Ele é
 // puxado alguns cm para a câmera pela linha de visão (a imagem não sai do lugar), para o bicho não entrar na pedra.
-// Duas passadas: o miolo (alfa de 0,5 para cima) escreve a profundidade; a beirada macia vem misturada por cima.
+// Duas passadas: o miolo (o que é cheio: MIDDLE) escreve a profundidade; o resto (a beirada, a fumaça, o que está aberto
+// pela janela) vem misturado por cima, depois dos bichos 3D. Até 29/12 o miolo ia de 0,5 para cima: a fumaça da frente
+// escondia a Cuca 3D inteira e mostrava o chão no lugar dela, com a beirada dura.
 import * as THREE from 'three';
 import { LIGHT_GLSL, withLight } from './luz3d.js';
-import { WINDOW, WINDOW_GLSL } from './toca3d.js';
+import { ORDER, WINDOW, WINDOW_GLSL } from './toca3d.js';
+
+/** De quanta opacidade para cima um ponto do quadro é miolo: esconde o que está atrás, em vez de misturar. */
+export const MIDDLE = 0.9;
+const PASS_GLSL = /* glsl */ `if (uPass == 0 ? a < ${MIDDLE.toFixed(2)} : (a >= ${MIDDLE.toFixed(2)} || a < 0.004)) discard;`;
 
 const BOARD_V = /* glsl */ `
   varying vec2 vUv;
@@ -35,7 +41,7 @@ const BOARD_F = /* glsl */ `
     vec2 uv = vec2(vUv.x * uUvScale.x, 1.0 - (1.0 - vUv.y) * uUvScale.y);
     vec4 t = texture2D(map, uv);
     float a = t.a * windowAlpha(vW, uFade);
-    if (uPass == 0 ? a < 0.5 : (a >= 0.5 || a < 0.004)) discard;
+    ${PASS_GLSL}
     vec3 c = t.rgb;
     // o lado do quadro virado para o fogo acende mais (o quadro é chato: a normal vira para o lado com o u)
     vec3 nb = normalize(uNormal * 0.55 + uRight * (vUv.x - 0.5) * 1.6 + vec3(0.0, 0.25, 0.0));
@@ -121,10 +127,11 @@ class Board {
       const mesh = new THREE.Mesh(PLANE, m);
       mesh.matrixAutoUpdate = false;
       mesh.frustumCulled = false;
-      mesh.renderOrder = pass === 0 ? 10 : 30 + order;
       scene.add(mesh);
       return mesh;
     });
+    this.order = order;
+    this.under = null;
     this.stamp = null;
     this.used = true;
     this.idle = 0;
@@ -147,6 +154,13 @@ class Board {
   set visible(v) {
     for (const m of this.meshes) m.visible = v;
   }
+  /** `under`: o que é macio vai antes dos bichos 3D (ORDER.under), e não depois de tudo. */
+  place(under) {
+    if (this.under === under) return;
+    this.under = under;
+    this.meshes[0].renderOrder = ORDER.boards;
+    softOrder(this.meshes[1], under, 30 + this.order);
+  }
   dispose() {
     for (const m of this.meshes) if (m.parent) m.parent.remove(m);
     for (const m of this.mats) m.dispose();
@@ -155,11 +169,22 @@ class Board {
 }
 
 /**
+ * A ordem da passada macia (`mesh`): depois de tudo (`order`, com os transparentes) ou, com `under`, antes dos bichos 3D,
+ * com os opacos. É para o que está ATRÁS de um bicho que some ou aparece: ele mistura por cima do que já está pintado e
+ * escreve a profundidade, então o que fica atrás dele tem de vir antes.
+ */
+function softOrder(mesh, under, order) {
+  mesh.material.transparent = !under;
+  mesh.renderOrder = under ? ORDER.under : order;
+}
+
+/**
  * Os quadros de um quadro (frame) do jogo: `begin(cam, camera3, dpr)`, um `show(spec)` para cada coisa e `end()` (some
  * quem não veio). `spec`: { key, anchor: {x, y, z} (cm do jogo), box: {x0, y0, x1, y1} (px da tela do mundo),
  * paint(ctx) (pinta em px da tela do mundo), stamp (repinta quando muda; null = todo quadro), push (cm para a câmera; ou
  * [embaixo, em cima], o quadro inclinado: planeOf),
- * fade (a janela), shadowed (a sombra do fogo vale), order (a ordem entre as beiradas) }.
+ * fade (a janela), shadowed (a sombra do fogo vale), order (a ordem entre as beiradas), under (o que é macio vem antes dos
+ * bichos 3D: softOrder) }.
  */
 export class Boards {
   constructor(scene) {
@@ -195,6 +220,7 @@ export class Boards {
     b.used = true;
     b.idle = 0;
     b.visible = true;
+    b.place(!!spec.under);
     const bx = spec.box;
     const w = Math.max(1, Math.ceil((bx.x1 - bx.x0) * dpr)), h = Math.max(1, Math.ceil((bx.y1 - bx.y0) * dpr));
     const grew = b._fit(w, h);
@@ -281,7 +307,7 @@ const ATLAS_F = /* glsl */ `
   void main() {
     vec4 t = texture2D(map, vUv);
     float a = t.a * windowAlpha(vW, vFS.x);
-    if (uPass == 0 ? a < 0.5 : (a >= 0.5 || a < 0.004)) discard;
+    ${PASS_GLSL}
     vec3 c = t.rgb;
     vec3 nb = normalize(vNormal * 0.55 + vRight * (vLocal.x - 0.5) * 1.6 + vec3(0.0, 0.25, 0.0));
     float vis = vFS.y > 0.5 ? fireVis(vW, nb) : 1.0;
@@ -612,7 +638,8 @@ export class StaticBoards {
     this.maxH = Math.min(4096, maxTexture);
     this.always = !!opts.always;
     this._frame = 0;
-    const order = opts.order || [10, 29];
+    const order = opts.order || [ORDER.boards, 29];
+    this.soft = order[1];
     this.canvas = document.createElement('canvas');
     this.canvas.width = 256;
     this.canvas.height = 64;
@@ -662,6 +689,10 @@ export class StaticBoards {
   /** Os materiais (para compilar antes do primeiro quadro). */
   get materials() {
     return this.mats;
+  }
+  /** O que é macio antes dos bichos 3D (`true`) ou no lugar de sempre (softOrder). */
+  setUnder(under) {
+    softOrder(this.meshes[1], under, this.soft);
   }
   /**
    * Começa o quadro do jogo (depois do `begin` dos quadros comuns, que acha a câmera: `boards`). Com `hold` (a câmera

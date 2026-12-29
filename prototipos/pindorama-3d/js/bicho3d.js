@@ -877,15 +877,12 @@ export class Bicho3D {
     this.depthMesh.renderOrder = n + 0.01;
   }
   /**
-   * A transparência do bicho todo (sumindo ou aparecendo). Transparente, ele não esconde ninguém: sem a passada do fundo, a
-   * luz que está atrás aparece através dele (com ela, a silhueta ficava escura na frente da luz até o fim do sumiço).
-   * `late`: pintado com as camadas transparentes (o material `ghost`), para vir depois das de luz que estão atrás dele; a
-   * ordem (`setOrder`) é de quem chama.
+   * A transparência do bicho todo (sumindo ou aparecendo). Ele continua escrevendo a profundidade: o que é pintado depois
+   * e está atrás (a beirada macia do caldeirão) não passa por cima dele. O que está atrás e tem de aparecer através dele
+   * (a fumaça de virar, as luzes) é pintado antes: ORDER.under, view3d.js.
    */
-  setFade(k, late = false) {
+  setFade(k) {
     this.fade = k;
-    this.depthMesh.visible = !(k < 1);
-    this.mesh.material = k < 1 && late ? this.mats.ghost : this.mats.color;
   }
 
   /**

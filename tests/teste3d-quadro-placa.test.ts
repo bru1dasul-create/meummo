@@ -4,7 +4,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { Boards, StaticBoards } from '../prototipos/pindorama-3d/js/quadro3d.js';
+import { Boards, MIDDLE, StaticBoards } from '../prototipos/pindorama-3d/js/quadro3d.js';
 
 type List = { array: Float32Array; itemSize: number; version: number; updateRanges: { start: number; count: number }[] };
 const g = globalThis as { document?: unknown };
@@ -55,6 +55,28 @@ describe('a malha dos objetos parados na placa', () => {
     draw(48, 7);
     draw(5, 14);
     draw(6, 21);
+    sb.dispose();
+    boards.dispose();
+  });
+
+  it('cada ponto de um quadro vai em uma passada só: o cheio esconde o que está atrás; o meio transparente mistura, depois dos bichos', () => {
+    const scene = new THREE.Scene(), boards = new Boards(scene), sb = new StaticBoards(scene, 4096, {});
+    for (const [name, mats] of [['quadro', boards.sampleMaterials()], ['tela dos objetos', sb.mats]] as const) {
+      const cut = mats.map((m, pass) => {
+        const rule = /if \(uPass == 0 \? a < ([\d.]+) : \(a >= ([\d.]+) \|\| a < ([\d.]+)\)\) discard;/.exec(m.fragmentShader as string);
+        expect(rule, name).not.toBeNull();
+        const [full, soft, none] = rule!.slice(1).map(Number);
+        return (a: number) => (pass === 0 ? a >= full : a < soft && a >= none);
+      });
+      for (let a = 0.01; a <= 1; a += 0.01) expect(cut.filter((q) => q(a)).length, `${name}, ${a.toFixed(2)}`).toBe(1);
+      // (o miolo escreve a profundidade: com o corte em 0,5, até 29/12, a fumaça da frente mostrava o chão no lugar da Cuca,
+      // e o anel da janela da estante, 0,55, também)
+      const [full, soft] = cut;
+      for (const a of [0.55, 0.7, 0.85]) expect(soft(a), `${name}, ${a}`).toBe(true);
+      for (const a of [0.95, 1]) expect(full(a), `${name}, ${a}`).toBe(true);
+      expect(mats.map((m) => [m.depthWrite, m.transparent]), name).toEqual([[true, false], [false, true]]);
+    }
+    expect(MIDDLE).toBeGreaterThan(0.85);
     sb.dispose();
     boards.dispose();
   });

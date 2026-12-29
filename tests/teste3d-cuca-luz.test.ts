@@ -161,6 +161,31 @@ describe('a luz da saia (um cone em pé, com uma tampa que o corpo esconde)', ()
     }
   });
 
+  it('o avental acompanha a curva da saia (senão a sombra dela virava uma faixa larga na beirada dele)', () => {
+    const W = loadPD();
+    for (const deg of [0, 45, 315]) {
+      const c = W.create(45 * DEG);
+      POSES.parada(c);
+      const fr = captureCreature(W.PD, c, turnedView(W, deg)), { m, list } = built(fr);
+      const skirt = list.find((x) => x.it.kind === 'vol' && x.it.np === 32)!.it.id;
+      const size = (it: CaptureItem) => Math.hypot(it.pts[2].x - it.pts[0].x, it.pts[2].y - it.pts[0].y, it.pts[2].z - it.pts[0].z);
+      const apron = list.filter((x) => x.it.kind === 'poly' && x.it.owner === skirt && x.it.np === 4).sort((p, q) => size(q.it) - size(p.it))[0];
+      expect(size(apron.it), `${deg}°`).toBeGreaterThan(50);
+      // (em cada triângulo dele a luz vira pouco: até 34° cortado em pedaços de 7 cm, mais de 70° com um pedaço só)
+      let worst = 0;
+      for (let t = 0; t < m.I.length; t += 3) {
+        const v = [m.I[t], m.I[t + 1], m.I[t + 2]];
+        if (v.some((k) => k < apron.v0 || k >= apron.v1)) continue;
+        for (const [p, q] of [[v[0], v[1]], [v[1], v[2]], [v[2], v[0]]]) {
+          const dot = [0, 1, 2].reduce((n, j) => n + m.N[p * 3 + j] * m.N[q * 3 + j], 0), len = (k: number) => Math.hypot(m.N[k * 3], m.N[k * 3 + 1], m.N[k * 3 + 2]);
+          worst = Math.max(worst, Math.acos(Math.min(1, dot / (len(p) * len(q)))) / DEG);
+        }
+      }
+      expect(worst, `${deg}°`).toBeGreaterThan(3);
+      expect(worst, `${deg}°`).toBeLessThan(45);
+    }
+  });
+
   it('caindo e levantando, a luz dela anda aos poucos, sem salto', () => {
     const W = loadPD();
     let turn = 0;
@@ -309,11 +334,33 @@ describe('a Cuca 3D na placa de vídeo', () => {
       'mix(vS, vB, smoothstep(uShadeAt - w, uShadeAt + w, d))',
       'mix(c, vL, smoothstep(uLitAt - w, uLitAt + w, d))',
       // o que soma luz, e o resto com a transparência dele
-      'if (vK.y > 0.5) gl_FragColor = vec4(max(c - darken(vec3(0.0), E), 0.0) * vK.x, 0.0);',
-      'else gl_FragColor = vec4(c * vK.x, vK.x);',
+      'float a = vK.x;',
+      'if (vK.y > 0.5) gl_FragColor = vec4(max(c - darken(vec3(0.0), E), 0.0) * a, 0.0);',
+      'else gl_FragColor = vec4(c * a, a);',
     ]) expect(fragmentShader).toContain(line);
     // (a sombra só do lado de trás, a luz só no alto do lado de cá)
     expect(uniforms.uShadeAt.value).toBeLessThan(0);
     expect(uniforms.uLitAt.value).toBeGreaterThan(0.5);
+  });
+
+  it('sumindo, o miolo do contorno some primeiro (é uma cópia cheia embaixo da cor: o corpo ficava mais escuro que o do 2.5D)', () => {
+    const src = mats().color.fragmentShader as string;
+    const block = /if \(uFade < 1\.0 && vK\.z > 0\.5\) \{([\s\S]*?)\n    \}/.exec(src);
+    expect(block, 'só na tinta, e só sumindo').not.toBeNull();
+    // (de frente para a câmera: a 3ª linha da matriz da vista é a direção dela)
+    expect(block![1]).toContain('dot(n, vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]))');
+    const rule = /a \*= (.+);/.exec(block![1])![1];
+    const smooth = (a: number, b: number, x: number) => {
+      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    const keep = new Function('min', 'smoothstep', 'uFade', 'facing', `return ${rule};`) as (...a: unknown[]) => number;
+    const ink = (fade: number, facing: number) => keep(Math.min, smooth, fade, facing);
+    // a beirada (de lado para a câmera) fica até o fim; o miolo já sumiu com ela a 3/4
+    for (const fade of [0.99, 0.75, 0.5, 0.1]) expect(ink(fade, 0), `beirada, ${fade}`).toBe(1);
+    for (const fade of [0.75, 0.5, 0.1]) expect(ink(fade, 1), `miolo, ${fade}`).toBe(0);
+    // sem pulo quando começa a sumir, nem de um quadro para o outro (0,3 s: uns 0,1 por quadro)
+    expect(ink(0.995, 1)).toBeGreaterThan(0.97);
+    for (let k = 1; k > 0.02; k -= 0.02) expect(ink(k, 1) - ink(k - 0.02, 1)).toBeLessThan(0.1);
   });
 });

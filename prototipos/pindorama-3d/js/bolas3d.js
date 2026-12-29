@@ -33,15 +33,19 @@ export function rigBalls(rig, hs, out, lite = false) {
   return out;
 }
 
-/** As `max` maiores bolas de um bicho (creature.js: as dos grupos sem `noShadow`, com 92% do raio, como a sombra dele). */
-export function creatureBalls(parts, max, out) {
+/**
+ * As `max` maiores bolas de um bicho (creature.js: as dos grupos sem `noShadow`, com 92% do raio, como a sombra dele).
+ * `size` (a chefe é 1,35 da bruxa): o corpo cresce em volta do pé `foot`, como o desenho.
+ */
+export function creatureBalls(parts, max, out, size = 1, foot = null) {
   const all = [];
   for (const g of (parts && parts.groups) || []) {
     if (g.noShadow) continue;
     for (const b of g.balls || []) if (b.c && b.r > 0) all.push(b);
   }
   all.sort((p, q) => q.r - p.r);
-  for (const b of all.slice(0, max)) out.push(b.c.x, b.c.y, b.c.z, b.r * 0.92);
+  const k = foot ? size : 1, f = foot || { x: 0, y: 0, z: 0 };
+  for (const b of all.slice(0, max)) out.push(f.x + (b.c.x - f.x) * k, f.y + (b.c.y - f.y) * k, f.z + (b.c.z - f.z) * k, b.r * 0.92 * k);
   return out;
 }
 
@@ -60,12 +64,14 @@ export function groupSphere(balls) {
 }
 
 /**
- * Quem ganha sombra pelo fogo: o herói sempre; depois os mais perto do fogo, enquanto couberem `maxSpheres` bolas e
- * `maxGroups` grupos. `groups`: [{ balls (x, y, z, r em fila), dist (cm do fogo), hero }]. Devolve os escolhidos, na
+ * Quem ganha sombra pelo fogo: o herói sempre; depois quem está na tela e, por último, quem está fora dela (a sombra
+ * comprida ainda aparece), os mais perto do fogo primeiro, enquanto couberem `maxSpheres` bolas e `maxGroups` grupos.
+ * `groups`: [{ balls (x, y, z, r em fila), dist (cm do fogo), hero, away (fora da tela) }]. Devolve os escolhidos, na
  * ordem (quem não cabe fica de fora, sem tirar a vez de um menor que ainda caiba).
  */
 export function pickShadowGroups(groups, maxSpheres, maxGroups) {
-  const order = groups.slice().sort((p, q) => (p.hero !== q.hero ? (p.hero ? -1 : 1) : p.dist - q.dist));
+  const rank = (g) => (g.hero ? 0 : g.away ? 2 : 1);
+  const order = groups.slice().sort((p, q) => rank(p) - rank(q) || p.dist - q.dist);
   const out = [];
   let k = 0;
   for (const g of order) {

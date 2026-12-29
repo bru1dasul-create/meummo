@@ -203,7 +203,7 @@ describe('a malha da Cuca', () => {
     const W = loadPD();
     const view = turnedView(W, 0), { V, scr } = viewAxes(view);
     const v3 = new THREE.Vector3(...(V as [number, number, number]));
-    let vols = 0, seams = 0;
+    let vols = 0, seams = 0, cuffs = 0;
     for (const [name, set] of Object.entries(ALL)) {
       for (const yaw of [30, 200]) {
         const c = W.create(yaw * DEG);
@@ -217,13 +217,15 @@ describe('a malha da Cuca', () => {
           const at = (v: number) => scr(m.P[v * 3], m.P[v * 3 + 1], m.P[v * 3 + 2]);
           const n = (v: number) => scr(m.N[v * 3], m.N[v * 3 + 1], m.N[v * 3 + 2]);
           if (s.it.kind === 'limb') {
-            // (o começo do braço: os 10 pontos do anel, no contorno, sem nada no sentido dele)
+            // (o começo do braço: os 10 pontos do anel, no contorno, sem nada no sentido dele; na boca reta da manga, os 10
+            // do outro anel também: lá o 2.5D não risca nada)
             const [p, q] = s.it.pts, dir = new THREE.Vector3(q.x - p.x, q.z - p.z, q.y - p.y);
             const along = dir.sub(v3.clone().multiplyScalar(dir.dot(v3))).normalize();
             const body = (s.v1 - s.v0) / 2;
-            for (let k = 0; k < 10; k++) {
+            for (let k = 0; k < (s.it.blunt ? 20 : 10); k++) {
               expect(Math.abs(normal(m, s.v0 + body + k).dot(along)), `${name} ${yaw}°`).toBeLessThan(1e-3);
-              seams++;
+              if (k < 10) seams++;
+              else cuffs++;
             }
             continue;
           }
@@ -245,6 +247,7 @@ describe('a malha da Cuca', () => {
     }
     expect(vols).toBeGreaterThan(100);
     expect(seams).toBe(4 * 10 * 2 * Object.keys(ALL).length);
+    expect(cuffs).toBeGreaterThan(100);
   }, 30000);
 
   it('a barra da saia tem contorno também caída (a direção dele conta a base, a da luz não)', () => {
@@ -618,27 +621,18 @@ describe('a Cuca no mundo', () => {
     expect(now()).toEqual([[1, 1.35], [1, 1.35]]);
   });
 
-  it('sumindo, ela não esconde ninguém; na frente de uma luz, vai com as camadas transparentes; inteira, tudo volta', () => {
+  it('sumindo, ela mistura com o que já está pintado e continua escrevendo a fundura, nas duas passadas de sempre', () => {
     const W = loadPD();
     const both = mats();
-    const c = W.create(0);
     const b = new Bicho3D(both);
-    b.update(captureCreature(W.PD, c));
-    const now = () => [b.mesh.material === both.color, b.mesh.material === both.ghost, b.depthMesh.visible];
-    expect(now()).toEqual([true, false, true]);
-    b.setFade(0.5);
-    expect(now()).toEqual([true, false, false]);
-    b.setFade(0.5, true);
-    expect(now()).toEqual([false, true, false]);
-    // (a transparência chega no material que está pintando)
-    (b.mesh as unknown as { onBeforeRender: () => void }).onBeforeRender();
-    expect(both.ghost.uniforms.uFade.value).toBe(0.5);
-    // (inteira de novo: o `late` não vale)
-    b.setFade(1, true);
-    expect(now()).toEqual([true, false, true]);
-    // o mesmo desenho nos dois: só a lista do three muda (a das transparentes vem depois das opacas)
-    expect([both.color.transparent, both.ghost.transparent]).toEqual([false, true]);
-    for (const k of ['vertexShader', 'fragmentShader', 'blending', 'blendSrc', 'blendDst', 'depthWrite', 'colorWrite'] as const) expect(both.ghost[k], k).toBe(both.color[k]);
+    b.update(captureCreature(W.PD, W.create(0)));
+    for (const k of [1, 0.5, 0.02, 1]) {
+      b.setFade(k);
+      expect([b.mesh.material === both.color, b.depthMesh.material === both.depth, b.mesh.visible, b.depthMesh.visible], `${k}`).toEqual([true, true, true, true]);
+    }
+    // (a cor não escreve a fundura nem vai com os transparentes: o three pintaria depois de tudo, também do que está na frente)
+    expect([both.color.transparent, both.color.depthWrite, both.color.colorWrite]).toEqual([false, false, true]);
+    expect([both.depth.transparent, both.depth.depthWrite, both.depth.colorWrite]).toEqual([false, true, false]);
   });
 
   it('a chefe é maior (1,35), em volta do pé', () => {

@@ -443,6 +443,37 @@ describe('as peças gravadas', () => {
     expect(n).toBeGreaterThan(500);
   }, 30000);
 
+  it('o que o 2.5D risca por cima, sem ponto gravado, fica na fundura da peça de onde sai: as garras na mão, o brilho na colher', () => {
+    const W = loadPD(), SHINE: Rgb = [255, 230, 190];
+    let claws = 0, shines = 0;
+    for (const [name, set] of Object.entries(ALL)) {
+      for (const yaw of [0, 30, 90, 200, 300]) {
+        const c = W.create(yaw * DEG);
+        set(c);
+        for (const deg of [0, 45, 130, 220, 310]) {
+          const v = turnedView(W, deg), fr = captureCreature(W.PD, c, v), deep = (p: Vec) => p.x * v.x + p.y * v.y + p.z * v.z;
+          const ladle = fr.items.find((it) => it.kind === 'tube' && it.group === fr.tool.group)!;
+          let hand: CaptureItem | null = null;
+          for (const it of fr.items) {
+            if (it.kind === 'vol') hand = it;
+            if (it.kind !== 'line' || it.owner >= 0) continue;
+            const claw = has(it, CLAW), from = claw ? hand : has(it, SHINE) && it.group === fr.tool.group ? ladle : null;
+            if (!from) continue;
+            const ds = from.pts.map(deep), lo = Math.min(...ds) - 0.1, hi = Math.max(...ds) + 0.1;
+            for (const p of it.pts) {
+              expect(deep(p), `${name} ${yaw}°, câmera a ${deg}°: ${claw ? 'garra' : 'brilho da colher'}`).toBeGreaterThan(lo);
+              expect(deep(p), `${name} ${yaw}°, câmera a ${deg}°: ${claw ? 'garra' : 'brilho da colher'}`).toBeLessThan(hi);
+            }
+            if (claw) claws++;
+            else shines++;
+          }
+        }
+      }
+    }
+    expect(claws).toBeGreaterThan(200);
+    expect(shines).toBeGreaterThan(200);
+  });
+
   it('as dobras pintadas dentro de um volume não pulam de profundidade entre pontos vizinhos (sem zigue-zague)', () => {
     const W = loadPD();
     const view = new W.Camera().toCamera;
@@ -512,6 +543,96 @@ describe('as peças gravadas', () => {
         // (o espaço, medido reto: nas curvas e nos cantos, um pouco menos)
         expect(gap.filter((d) => Math.abs(d - w.off) < 0.1).length).toBeGreaterThan(gap.length * 0.7);
       }
+    }
+  });
+
+  it('cada elipse fica no lugar, do tamanho e com a inclinação que o 2.5D dá (a concha da colher, as folhas do coque, as notas)', () => {
+    const W = loadPD();
+    let tilted = 0;
+    for (const pose of ['mexendo', 'aviso', 'cantando', 'caida'] as const) {
+      for (const yaw of [30, 200]) {
+        const c = W.create(yaw * DEG);
+        POSES[pose](c);
+        const { ctx, log } = recordingCtx(), cam = new W.Camera(), parts = c.parts(cam);
+        parts.paint!(ctx, 0);
+        parts.after?.(ctx);
+        const fr = captureCreature(W.PD, c, turnedView(W, 0));
+        // (na tela: o meio e a ponta do 1º eixo de cada elipse gravada)
+        const got = fr.items.filter((it) => it.kind === 'ell').map((it) => {
+          const [m, a, b] = it.pts, at = (d: Vec) => cam.p({ x: m.x + d.x, y: m.y + d.y, z: m.z + d.z }), q = cam.p(m);
+          return { q, a: at(a), b: at(b) };
+        });
+        for (const l of log) {
+          const e = /^ellipse\((.+)\)$/.exec(l)?.[1].split(',').map(Number);
+          if (!e || Math.abs(e[2] - e[3]) < 0.3 || Math.abs(Math.sin(2 * e[4])) < 0.2) continue;
+          const [x, y, rx, ry, rot] = e, u = { x: Math.cos(rot), y: Math.sin(rot) };
+          // (a que não foi gravada: uma nota quase transparente, nascendo ou sumindo)
+          const here = got.filter((g) => Math.hypot(g.q.x - x, g.q.y - y) < 0.01);
+          if (!here.length) continue;
+          const same = here.some((g) => Math.hypot(g.a.x - x - u.x * rx, g.a.y - y - u.y * rx) < 0.01 && Math.hypot(g.b.x - x + u.y * ry, g.b.y - y - u.x * ry) < 0.01);
+          expect(same, `${pose} ${yaw}°: ${l}`).toBe(true);
+          tilted++;
+        }
+      }
+    }
+    expect(tilted).toBeGreaterThan(20);
+  });
+
+  it('em qualquer zoom do jogo, as medidas dela em cm são as mesmas (os pontos, os braços, o cabelo, os brilhos, os tracinhos)', () => {
+    const W = loadPD();
+    // (o 2.5D pinta menos coisas abaixo de 0,85 — as garras, o crochê: cada lado é comparado com ele mesmo)
+    const zooms = [[1, 0.86, 1.4], [0.6, 0.32, 0.84]];
+    let seen = 0, glows = 0, dashes = 0;
+    for (const [name, set] of Object.entries(ALL)) {
+      for (const [first, ...rest] of zooms) {
+        const c = W.create(200 * DEG);
+        set(c);
+        const view = turnedView(W, 130), a = captureCreature(W.PD, c, view, null, first);
+        for (const z of rest) {
+          const b = captureCreature(W.PD, c, view, null, z), at = `${name}, zoom ${z}`;
+          expect(b.items.map((it) => `${it.kind} ${it.group} ${it.owner}`), at).toEqual(a.items.map((it) => `${it.kind} ${it.group} ${it.owner}`));
+          a.items.forEach((it, i) => {
+            const o = b.items[i], p = it.pts, q = o.pts, what = `${at}: ${it.kind} ${i}`;
+            const off = (r: Vec, t: Vec) => Math.hypot(r.x - t.x, r.y - t.y, r.z - t.z);
+            // (o risco pontilhado que muda de tracinho bem numa quina pode ter um ponto repetido a mais)
+            if (it.nr > 6) {
+              for (const [x, y] of [[p, q], [q, p]]) for (const r of x) expect(Math.min(...y.map((t) => off(r, t))), what).toBeLessThan(0.01);
+              dashes++;
+            } else {
+              expect(o.np, what).toBe(it.np);
+              p.forEach((r, k) => expect(off(r, q[k]), what).toBeLessThan(0.01));
+            }
+            expect(o.r0 || 0, what).toBeCloseTo(it.r0 || 0, 6);
+            expect(o.r1 || 0, what).toBeCloseTo(it.r1 || 0, 6);
+            expect(o.glow, what).toBeCloseTo(it.glow, 6);
+            if (it.glow > 0) glows++;
+            seen++;
+          });
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(1000);
+    expect(glows).toBeGreaterThan(20);
+    expect(dashes).toBeGreaterThan(20);
+  });
+
+  it('de um quadro para o outro, a costura do remendo tem os mesmos pontos (o arredondamento não troca o tracinho do canto)', () => {
+    // (9 cm de lado e tracinhos de 1,8: cada tracinho do canto acaba bem nele. Trocando, tudo o que vem depois na malha mudava
+    // de lugar, e as cores e os triângulos dela subiam inteiros para a placa de vídeo em metade dos quadros)
+    const W = loadPD();
+    for (const zoom of [0.43, 0.6, 1]) {
+      const c = W.create(35 * DEG);
+      POSES.mexendo(c);
+      let old: CaptureFrame | null = null, was = '', seams = 0;
+      for (let i = 0; i < 90; i++) {
+        c.update(1 / 60, { hero: { x: 5000, y: 5000 } });
+        old = captureCreature(W.PD, c, turnedView(W, 0), old, zoom);
+        const now = old.items.filter((it) => it.kind === 'line' && it.nr > 6).map((it) => `${it.np}/${it.nr}`).join(' ');
+        if (i > 0) expect(now, `zoom ${zoom}, quadro ${i}`).toBe(was);
+        was = now;
+        seams += now ? 1 : 0;
+      }
+      expect(seams).toBe(90);
     }
   });
 

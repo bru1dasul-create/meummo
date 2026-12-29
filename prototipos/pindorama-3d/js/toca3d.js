@@ -392,12 +392,13 @@ function floorMaterial(tex, sun) {
  * Da frente para trás, para a placa de vídeo jogar fora antes de pintar o que fica escondido: as pedras, os bonecos, a
  * passada inteira das pedras da janela, o chão fino, o grosso (embaixo do fino) e por último o fundo. Os quadros ficam
  * em 10: o miolo deles mistura com o que já está atrás (o chão precisa estar pintado). Os bichos 3D (a Cuca), em 15,
- * depois deles: as beiradas e os brilhos dela misturam com o que está atrás (view3d.js: cada bicho 0,02 depois do outro).
- * Quem está sumindo na frente de uma luz vai em 33, depois das camadas de luz (32: view3d.js, `overlayBoards`).
+ * depois deles: as beiradas e os brilhos dela misturam com o que está atrás (view3d.js: do mais longe para o mais perto,
+ * cada um 0,02 depois do outro). O que é macio (a fumaça, as luzes) vem depois de tudo, com os transparentes (29 a 32);
+ * só enquanto um bicho some ou aparece na frente dele é que vai antes, em `under` (quadro3d.js, softOrder).
  * Medido no 23/12: o chão era pintado duas vezes (o fundo, depois o grosso, depois o fino), e o quadro caiu de 250 para
  * 159 ms no desenho por software, com a mesma imagem.
  */
-export const ORDER = { rocks: -3, figures: -2, rocksWindow: -1, fine: 0, coarse: 1, back: 2, boards: 10, bichos: 15, ghosts: 33 };
+export const ORDER = { rocks: -3, figures: -2, rocksWindow: -1, fine: 0, coarse: 1, back: 2, boards: 10, under: 12, bichos: 15 };
 
 // ---------------------------------------------------------------- o fundo (fora do mapa)
 // a rocha escura da caverna (#171514, ground.js) num chão enorme por baixo de tudo, com o escuro do 2.5D por cima: o

@@ -5,6 +5,10 @@
 // passada da cor confere a fundura só com o resto do mundo (não escreve a sua): dentro do bicho, quem foi pintado depois
 // fica por cima, como no 2.5D, e duas partes nunca se atravessam. Logo depois, a passada do fundo escreve a fundura de
 // verdade, para o que é desenhado depois dele. São 2 desenhos e 1 programa.
+//
+// Sumindo ou aparecendo (`uFade`), cada parte fica transparente, como no 2.5D. O contorno é uma cópia cheia embaixo do
+// preenchimento, e o 2.5D só risca a beirada: o miolo da cópia some primeiro, senão o preto aparecia através da cor (o
+// corpo ficava até 16% mais escuro que o do 2.5D no meio do sumiço; 29/12).
 import * as THREE from 'three';
 import { LIGHT_GLSL, SRGB_TO_LINEAR_GLSL, withLight } from './luz3d.js';
 
@@ -54,7 +58,7 @@ const PAINT_V = /* glsl */ `
   }`;
 const PAINT_F = /* glsl */ `
   uniform vec3 uLight;
-  uniform float uShadeAt, uLitAt;
+  uniform float uShadeAt, uLitAt, uFade;
   varying vec3 vN;
   varying vec3 vW;
   varying vec3 vB;
@@ -70,18 +74,23 @@ const PAINT_F = /* glsl */ `
     c = mix(c, vL, smoothstep(uLitAt - w, uLitAt + w, d));
     float E = vK.z > 0.5 ? 0.0 : fireAt(vW, n, 0.0, 1.0, fireVis(vW, n));
     c = darken(toSRGB(fireAdd(c, E)), E);
+    // (sumindo: o miolo do contorno, o que está de frente para a câmera, some no primeiro quarto)
+    float a = vK.x;
+    if (uFade < 1.0 && vK.z > 0.5) {
+      float facing = dot(n, vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
+      a *= 1.0 - min(1.0, (1.0 - uFade) * 4.0) * smoothstep(0.35, 0.75, facing);
+    }
     // o brilho soma a luz dele (o 'lighter' do canvas); o resto cobre com a transparência (cores já pré-multiplicadas)
-    if (vK.y > 0.5) gl_FragColor = vec4(max(c - darken(vec3(0.0), E), 0.0) * vK.x, 0.0);
-    else gl_FragColor = vec4(c * vK.x, vK.x);
+    if (vK.y > 0.5) gl_FragColor = vec4(max(c - darken(vec3(0.0), E), 0.0) * a, 0.0);
+    else gl_FragColor = vec4(c * a, a);
   }`;
 
 /**
- * Os materiais de um bicho: a cor (`color`), o fundo (`depth`) e a cor de quem some na frente de uma luz (`ghost`: a mesma
- * pintura, desenhada com as camadas transparentes; Bicho3D.setFade). É o mesmo programa. `uFade`: a transparência do bicho
+ * Os materiais de um bicho: a cor (`color`) e o fundo (`depth`), com o mesmo programa. `uFade`: a transparência do bicho
  * todo; `uInkScale`: o tamanho dele (a chefe maior tem o contorno maior).
  */
 export function paintMaterials(light) {
-  const make = (depthOnly, transparent) => new THREE.ShaderMaterial({
+  const make = (depthOnly) => new THREE.ShaderMaterial({
     uniforms: withLight({
       uLight: { value: light },
       uShadeAt: { value: -0.2 },
@@ -97,7 +106,6 @@ export function paintMaterials(light) {
     blendDst: THREE.OneMinusSrcAlphaFactor,
     depthWrite: depthOnly,
     colorWrite: !depthOnly,
-    transparent,
   });
-  return { color: make(false, false), depth: make(true, false), ghost: make(false, true) };
+  return { color: make(false), depth: make(true) };
 }

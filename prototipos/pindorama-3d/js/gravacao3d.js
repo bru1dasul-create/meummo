@@ -942,6 +942,8 @@ function emitStroke(path, st) {
     if (it) it.w = w;
   }
 }
+/** A folga (cm) para um tracinho que acaba bem no canto. */
+const DASH_EPS = 1e-6;
 /** Rascunho do trecho que vira tracejado. */
 let DASH = new Float64Array(3 * 64);
 /**
@@ -955,7 +957,10 @@ function dashes(f, it, at, n, on, off) {
   D.set(f.Q.subarray(at * 3, (at + n) * 3));
   f.nq = at;
   const step = on + off;
-  // (s: quanto já andou; cada tracinho vai de k·step a k·step + on)
+  // (s: quanto já andou; cada tracinho vai de k·step a k·step + on. Com uma folga de um milésimo de milésimo de cm: a costura
+  // do remendo do xale tem 9 cm de lado e tracinhos de 1,8, e o arredondamento decidia, a cada quadro, se o tracinho
+  // acabava no canto ou virava a quina com um pedaço de tamanho zero; mudava o número de pontos da peça, e as cores e os
+  // triângulos do bicho inteiro subiam para a placa de vídeo à toa: 29/12)
   let s = 0, open = false;
   for (let i = 0; i + 1 < n; i++) {
     const a = i * 3, b = a + 3, dx = D[b] - D[a], dy = D[b + 1] - D[a + 1], dz = D[b + 2] - D[a + 2];
@@ -963,14 +968,14 @@ function dashes(f, it, at, n, on, off) {
     if (!(l > 1e-6)) continue;
     let t = 0;
     while (t < l) {
-      const in0 = (s + t) % step;
-      const run = in0 < on ? on - in0 : step - in0, e = Math.min(l, t + run);
+      const r = (s + t) % step, in0 = r > step - DASH_EPS ? 0 : Math.abs(r - on) < DASH_EPS ? on : r;
+      const run = in0 < on ? on - in0 : step - in0, e = t + run > l - DASH_EPS ? l : t + run;
       if (in0 < on) {
         if (!open) f.put(D[a] + (dx * t) / l, D[a + 1] + (dy * t) / l, D[a + 2] + (dz * t) / l);
         open = true;
         // (acabou o tracinho, ou o ponto do meio dele, numa quina)
         f.put(D[a] + (dx * e) / l, D[a + 1] + (dy * e) / l, D[a + 2] + (dz * e) / l);
-        if (e < l || run <= l - t) {
+        if (e < l || run <= l - t + DASH_EPS) {
           f.cut(it, f.nq - it.at);
           open = false;
         }

@@ -6,8 +6,10 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Bicho3D } from '../prototipos/pindorama-3d/js/bicho3d.js';
 import { installYaw } from '../prototipos/pindorama-3d/js/camera3d.js';
+import { FIG_LAYER } from '../prototipos/pindorama-3d/js/figura3d.js';
 import { captureCreature } from '../prototipos/pindorama-3d/js/gravacao3d.js';
 import { INK_MAX } from '../prototipos/pindorama-3d/js/pintura3d.js';
+import { Boards, StaticBoards } from '../prototipos/pindorama-3d/js/quadro3d.js';
 import { BOARD_PUSH, ORDER } from '../prototipos/pindorama-3d/js/toca3d.js';
 import { DEG, POSES, loadPD, mats, sent, step } from './teste3d-cuca-helpers';
 import type { Cuca, Sent, World } from './teste3d-cuca-helpers';
@@ -18,9 +20,11 @@ type Cam = Parameters<typeof installYaw>[0] & { setYaw(rad: number): void; yaw: 
 type Actor = { id: string; type?: string; creature?: Cuca; ch?: { pos: Dot; groundZ?: number }; levelFx?: object; consumeFx?: object; __bicho3dFail?: boolean };
 type Drawn = { actor?: Actor; seen: boolean; bounds?: Box; fp?: Box; draw?: () => void; smoke?: number };
 type Quadro = { key: string; ground?: boolean };
+type Drawable = Bicho3D['mesh'];
 type View = {
-  bichos: Map<string, Bicho3D & { slot: number }>;
+  bichos: Map<string, Bicho3D>;
   scene: { children: unknown[] };
+  _behind: { any: boolean; light: boolean };
   cam: Cam;
   map: { props: object[] };
   _smokes: object[];
@@ -114,6 +118,28 @@ describe('a Cuca 3D no jogo (view3d.js)', () => {
     const now = orders();
     expect(now).toHaveLength(6);
     for (let i = 1; i < now.length; i++) expect(now[i] - now[i - 1]).toBeGreaterThan(0.005);
+    // (a luz do fogo tem uma sombra de verdade só das pedras: a malha dela fica na camada dos bonecos, que o fogo não vê)
+    for (const m of [a.mesh, a.depthMesh]) expect(m.layers.mask).toBe(1 << FIG_LAYER);
+  });
+
+  it('com mais de uma, vêm da mais longe para a mais perto, de qualquer lado: a que some na frente cobre a de trás', () => {
+    for (const deg of [0, 90, 180, 270]) {
+      const v = view(deg), t = v.cam.toCamera, h = Math.hypot(t.x, t.y);
+      const all = [60, -120, 0].map((d, i) => {
+        const a = cuca(POSES.parada, `d${i}`);
+        a.creature.pos.x += (t.x / h) * d;
+        a.creature.pos.y += (t.y / h) * d;
+        return a;
+      });
+      // (a da frente chegou primeiro e está sumindo)
+      all[0].creature.action('die', 0);
+      step(all[0].creature, 0.5);
+      v._updateBichos(on(...all));
+      const order = (i: number) => v.bichos.get(all[i].id)!.mesh.renderOrder;
+      expect(v.bichos.get('d0')!.fade).toBeLessThan(1);
+      expect(order(1), `${deg}°`).toBeLessThan(order(2));
+      expect(order(2), `${deg}°`).toBeLessThan(order(0));
+    }
   });
 
   it('de longe (o celular), o contorno nunca fica mais fino que 1 pixel', () => {
@@ -128,7 +154,7 @@ describe('a Cuca 3D no jogo (view3d.js)', () => {
     }
   });
 
-  it('vencida, some aos poucos (como no 2.5D), sem esconder ninguém, e só então deixa de ser desenhada', () => {
+  it('vencida, some aos poucos (como no 2.5D), sem deixar o que está atrás passar por cima, e só então deixa de ser desenhada', () => {
     const v = view(), a = cuca(POSES.parada), fades: number[] = [];
     a.creature.action('die', a.creature.yaw);
     for (let i = 0; i < 90; i++) {
@@ -136,38 +162,13 @@ describe('a Cuca 3D no jogo (view3d.js)', () => {
       v._updateBichos(on(a));
       const b = v.bichos.get(a.id)!;
       fades.push(b.group.visible ? b.fade : 0);
-      if (b.group.visible) expect(b.depthMesh.visible, `quadro ${i}`).toBe(b.fade === 1);
+      // (a fundura dela continua: sem ela, a beirada e o fogo do caldeirão de trás apareciam no corpo dela de repente)
+      if (b.group.visible) expect(b.depthMesh.visible, `quadro ${i}`).toBe(true);
     }
     expect(fades[0]).toBe(1);
     expect(fades[89]).toBe(0);
     // (de um quadro para o outro, nunca um pulo)
     for (let i = 1; i < 90; i++) expect(Math.abs(fades[i - 1] - fades[i]), `quadro ${i}`).toBeLessThan(0.2);
-  });
-
-  it('sumindo na frente de uma luz (quem sobe de nível atrás dela), vai depois da luz, que aparece através dela', () => {
-    for (const deg of [0, 180]) {
-      const v = view(deg), a = cuca(POSES.parada), t = v.cam.toCamera, h = Math.hypot(t.x, t.y), at = a.creature.pos;
-      /** Um jogador a `d` cm dela, para o lado da câmera (menos: atrás), com a luz do que `fx` disser. */
-      const hero = (d: number, fx: object, aside = 0): Actor => ({ id: 'eu', ch: { pos: { x: at.x + (t.x * d - t.y * aside) / h, y: at.y + (t.y * d + t.x * aside) / h } }, ...fx });
-      const p = v.cam.p({ ...at, z: 0 }), body = { x0: p.x - 60, y0: p.y - 200, x1: p.x + 60, y1: p.y + 20 };
-      const shown = (o: Actor) => {
-        v._updateBichos([{ actor: a, seen: true, bounds: body }, { actor: o, seen: true }]);
-        const b = v.bichos.get(a.id)!;
-        return b.mesh.renderOrder >= ORDER.ghosts && (b.mesh.material as unknown as { transparent: boolean }).transparent;
-      };
-      const up = { levelFx: {} };
-      // (inteira, a ordem é a de sempre: ela esconde quem está atrás)
-      expect(shown(hero(-90, up)), `${deg}°`).toBe(false);
-      a.creature.action('die', a.creature.yaw);
-      step(a.creature, 0.5);
-      expect(shown(hero(-90, up)), `${deg}°: a luz atrás`).toBe(true);
-      expect(shown(hero(-90, { consumeFx: {} })), `${deg}°: a garrafada atrás`).toBe(true);
-      expect(shown(hero(90, up)), `${deg}°: a luz na frente`).toBe(false);
-      expect(shown(hero(-90, {})), `${deg}°: ninguém brilhando`).toBe(false);
-      expect(shown(hero(-90, up, 900)), `${deg}°: a luz longe, do lado`).toBe(false);
-      // (a ordem é a das camadas transparentes: depois das de luz, que são 32)
-      expect(ORDER.ghosts).toBeGreaterThan(32);
-    }
   });
 
   it('fora da tela some, volta com a tela, e quem sai do mapa sai da cena e da placa', () => {
@@ -220,8 +221,8 @@ describe('os quadros em volta da Cuca 3D (view3d.js)', () => {
   /** As três malhas de quadros de mentira: `shown`, o que vai na tela de quem anda; `props`, os objetos. */
   function boards(v: View, extra: object = {}) {
     const shown: Quadro[] = [], props: Quadro[] = [], none = () => undefined;
-    const pages = (add: (q: Quadro) => void) => ({ begin: none, end: () => 0, show: add, add, painted: 0, cosP: v.cam.cosP });
-    Object.assign(v, { boards: pages((q) => shown.push(q)), staticBoards: pages((q) => props.push(q)), overlayBoards: pages(none), dpr3: 1, props3d: [], ...extra });
+    const pages = (add: (q: Quadro) => void) => ({ begin: none, end: () => 0, show: add, add, setUnder: none, painted: 0, cosP: v.cam.cosP });
+    Object.assign(v, { boards: pages((q) => shown.push(q)), staticBoards: pages((q) => props.push(q)), overlayBoards: pages(none), dpr3: 1, props3d: [], _behind: { any: false, light: false }, ...extra });
     return { shown, props };
   }
   const box = { x0: -50, y0: -50, x1: 50, y1: 20 };
@@ -260,6 +261,89 @@ describe('os quadros em volta da Cuca 3D (view3d.js)', () => {
       shown.length = 0;
       v._updateBoards(v._drawables(), 0);
       expect(shown.map((q) => q.key)).toEqual(keys);
+    }
+  });
+
+  /** Os quadros de verdade (quadro3d.js), numa tela de mentira: o que interessa é a ordem em que cada malha é pintada. */
+  function real(v: View) {
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => undefined, set: () => true }) }) });
+    const camera3 = new THREE.OrthographicCamera(-500, 500, 500, -500, 1, 5000), t = v.cam.toCamera, h = Math.hypot(t.x, t.y);
+    camera3.position.set((t.x / h) * 866, 500, (t.y / h) * 866);
+    camera3.lookAt(0, 0, 0);
+    const B = new Boards(v.scene), SB = new StaticBoards(v.scene, 4096, {}), OB = new StaticBoards(v.scene, 4096, { order: [10, 32], always: true });
+    Object.assign(v, { camera3, boards: B, staticBoards: SB, overlayBoards: OB, dpr3: 1, props3d: [], actors: new Map(), last: 5000, _onScreen: () => () => true });
+    return { B, SB, OB };
+  }
+  /** Em que vez a malha é pintada, como o three ordena: os opacos, depois os transparentes; em cada lista, pela ordem. */
+  const turn = (m: Drawable) => ((m.material as { transparent: boolean }).transparent ? 1000 : 0) + m.renderOrder;
+  const soft = (q: { meshes: Drawable[] }) => turn(q.meshes[1]);
+
+  it('o que é macio (a fumaça da frente, a beirada, as luzes) é pintado depois dela; aparecendo ou sumindo, a fumaça de trás vem antes', () => {
+    for (const deg of [0, 180]) {
+      const v = view(deg), a = cuca(POSES.parada), { B, SB, OB } = real(v), at = a.creature.pos;
+      Object.assign(v, { _smokes: [{ x: at.x, y: at.y, z: 0, at: 4880, seed: 0.3 }] });
+      const frame = () => {
+        const smokes = v._drawables().map((s) => ({ ...s, draw: () => undefined })), list = [...on(a), ...smokes];
+        v._updateBichos(list);
+        v._updateBoards(list, 0);
+        const her = v.bichos.get(a.id)!, [back, front] = ['smoke0', 'smoke1'].map((k) => B.list.get(k)!);
+        return { her: turn(her.mesh), deep: turn(her.depthMesh), back, front };
+      };
+      let f = frame();
+      expect(v.bichos.get(a.id)!.fade).toBe(1);
+      // (o miolo dos quadros mistura a beirada com o chão, que precisa estar pintado, e vem antes de tudo o que é macio)
+      for (const q of [f.back, f.front, SB, OB]) {
+        expect(turn(q.meshes[0]), `${deg}°`).toBeGreaterThan(ORDER.back);
+        expect(turn(q.meshes[0]), `${deg}°`).toBeLessThan(ORDER.under);
+      }
+      // (inteira, a fundura dela já esconde o que está atrás: tudo o que é macio vem depois)
+      for (const [k, q] of Object.entries({ back: f.back, front: f.front, objetos: SB, luzes: OB })) expect(soft(q), `${deg}°, ${k}`).toBeGreaterThan(f.deep);
+      a.creature.action('die', a.creature.yaw);
+      step(a.creature, 0.5);
+      f = frame();
+      expect(v.bichos.get(a.id)!.fade).toBeLessThan(1);
+      expect(soft(f.back), `${deg}°: a de trás aparece através dela`).toBeLessThan(f.her);
+      expect(soft(f.back)).toBeGreaterThan(turn(f.back.meshes[0]));
+      for (const [k, q] of Object.entries({ front: f.front, objetos: SB, luzes: OB })) expect(soft(q), `${deg}°, sumindo, ${k}`).toBeGreaterThan(f.deep);
+      // (sem ela, a fumaça volta para o lugar de sempre)
+      v._updateBichos([]);
+      v._updateBoards(v._drawables().map((s) => ({ ...s, draw: () => undefined })), 0);
+      expect(soft(f.back)).toBeGreaterThan(1000);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('sumindo na frente de uma luz (quem sobe de nível atrás dela), a luz vem antes e aparece através dela', () => {
+    for (const deg of [0, 180]) {
+      const v = view(deg), a = cuca(POSES.parada), { OB } = real(v), t = v.cam.toCamera, h = Math.hypot(t.x, t.y), at = a.creature.pos;
+      /** Um jogador a `d` cm dela, para o lado da câmera (menos: atrás), com a luz do que `fx` disser. */
+      const hero = (d: number, fx: object, aside = 0): Actor => ({ id: 'eu', ch: { pos: { x: at.x + (t.x * d - t.y * aside) / h, y: at.y + (t.y * d + t.x * aside) / h } }, ...fx });
+      const p = v.cam.p({ ...at, z: 0 }), body = { x0: p.x - 60, y0: p.y - 200, x1: p.x + 60, y1: p.y + 20 };
+      /** A luz é pintada antes dela? */
+      const under = (o: Actor) => {
+        const list = [{ actor: a, seen: true, bounds: body }, { actor: o, seen: true }];
+        v._updateBichos(list);
+        v._updateBoards(list, 0);
+        return soft(OB) < turn(v.bichos.get(a.id)!.mesh);
+      };
+      const up = { levelFx: {} };
+      // (inteira, a ordem é a de sempre: ela esconde quem está atrás)
+      expect(under(hero(-90, up)), `${deg}°`).toBe(false);
+      a.creature.action('die', a.creature.yaw);
+      step(a.creature, 0.5);
+      expect(under(hero(-90, up)), `${deg}°: a luz atrás`).toBe(true);
+      expect(under(hero(-90, { consumeFx: {} })), `${deg}°: a garrafada atrás`).toBe(true);
+      expect(under(hero(90, up)), `${deg}°: a luz na frente`).toBe(false);
+      expect(under(hero(-90, {})), `${deg}°: ninguém brilhando`).toBe(false);
+      expect(under(hero(-90, up, 900)), `${deg}°: a luz longe, do lado`).toBe(false);
+      // (outra que também some, longe da luz e depois dela na lista, não apaga a conta da primeira)
+      const far = cuca(POSES.parada, 'outra');
+      far.creature.pos.x += 4000;
+      far.creature.action('die', 0);
+      step(far.creature, 0.5);
+      v._updateBichos([{ actor: a, seen: true, bounds: body }, { actor: hero(-90, up), seen: true }, { actor: far, seen: true, bounds: { x0: 9e3, y0: 0, x1: 9100, y1: 100 } }]);
+      expect(v._behind, `${deg}°`).toEqual({ any: true, light: true });
+      vi.unstubAllGlobals();
     }
   });
 });

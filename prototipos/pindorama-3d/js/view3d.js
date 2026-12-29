@@ -105,6 +105,16 @@ const near = (a, b, tol) => {
   for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > tol) return false;
   return true;
 };
+/**
+ * O que o boneco veste: o que muda o desenho dele sem mexer no esqueleto (como no `drawState` do 2.5D, renderer.js). Sem
+ * isto, quem equipava o arco parado ficava sem ele nas costas por até 0,8 s, até a respiração passar de ¼ de pixel.
+ */
+function wearing(ch, app) {
+  const out = app ? [app.paleta, app.modelo, app.classe] : [];
+  for (const k in ch.equipped) out.push(k, ch.equipped[k]);
+  return out;
+}
+const same = (a, b) => !!a && a.length === b.length && a.every((v, i) => v === b[i]);
 
 /**
  * As partes do quadro para o Figure3D: { key, balls: [{c, r}], mat }. `box` recebe a caixa delas na tela (as mesmas
@@ -152,6 +162,8 @@ const HYST = 100;
 const TINT = [0, 0, 0];
 /** O fogo: as chamas embaixo da panela (o fundo dela fica em 34 cm; sul.js). */
 const FIRE_Z = 34;
+/** Até onde o corpo de alguém chega do pé dele (cm, com folga: a chefe caída, a colher): quem está fora da luz nem conta. */
+const FIRE_NEAR = 300;
 /**
  * Os efeitos em volta do boneco 3D (subir de nível, beber): o raio e a altura onde eles chegam (cm; o anel mais largo passa
  * a 56 cm do meio do corpo). Quanto cada parte vai para trás ou para a frente: quadro3d.js, fxParts.
@@ -407,6 +419,8 @@ class View3D extends PD.View {
     this.figures = new Map(); // id → { fig, head, group, R, ctx, box, sig }
     /** Os bichos em 3D (a Cuca): id → Bicho3D. Com `?cuca=cartaz`, nenhum (a Cuca fica em quadro, como antes). */
     this.bichos = new Map();
+    // (algum bicho sumindo ou aparecendo neste quadro? E com uma luz atrás dele? _updateBichos)
+    this._behind = { any: false, light: false };
     this.paintMats = paintMaterials(this.light);
     this.cucaCartaz = cucaCartaz();
     /** Quantos bonecos já foram criados (o preparo vê se o passo dele criou um: preparo3d.js, `fresh`). */
@@ -517,7 +531,7 @@ class View3D extends PD.View {
     const warm = new THREE.Group();
     // (os de mentira dos quadros ficam guardados até o fim: soltos, o three jogaria fora o programa compilado)
     this._warmMats = this.boards.sampleMaterials();
-    for (const m of [...this._figureMats(), this.paintMats.ghost, ...this._warmMats]) warm.add(new THREE.Mesh(dummy, m));
+    for (const m of [...this._figureMats(), ...this._warmMats]) warm.add(new THREE.Mesh(dummy, m));
     // (e os da cabeça do Birim: o boné cortado, a tinta dele e as peças pequenas, que antes compilavam no 1º quadro 3D)
     if (BIRIM) {
       this._warmHead = new HeadExtras3D(this.light, BIRIM);
@@ -1114,6 +1128,7 @@ class View3D extends PD.View {
       smokes.forEach((s, i) => {
         s.seen = true;
         s.smoke = i;
+        s.back = i % 2 === 0;
         list.push(s);
       });
     }
@@ -1146,11 +1161,15 @@ class View3D extends PD.View {
     const groups = [];
     for (const d of actors) {
       const a = d.actor;
-      if (!a || !d.seen) continue;
+      if (!a) continue;
+      // (quem está fora da tela também: o fogo é baixo, e a sombra de quem está perto dele atravessa o chão por muitos
+      // metros. Cortada junto com o corpo, a faixa que ainda aparecia clareava num quadro só)
+      const foot = a.creature ? a.creature.pos : a.ch && a.ch.pos;
+      if (!foot || Math.hypot(foot.x - fire.x, foot.y - fire.z) > LIGHT.uFireR.value + FIRE_NEAR) continue;
       const balls = [];
       if (a.creature) {
         if (this.auto.level === 'baixa') continue;
-        creatureBalls(a.creature.__parts, 8, balls);
+        creatureBalls(a.creature.__parts, 8, balls, a.creature.size || 1, { x: foot.x, y: foot.y, z: a.creature.groundZ || 0 });
       } else if (a.rig) {
         // (a cabeça do tamanho da do modelo, como o desenho: a aparência do jogador é a do Birim, não a do corpo padrão)
         const app = a.appearance || (a.ch && (PD.classes.playerAppearance || PD.classes.appearanceOf)(a.ch));
@@ -1161,7 +1180,7 @@ class View3D extends PD.View {
       const { cx, cy, cz, R } = groupSphere(balls);
       const dist = Math.hypot(cx - fire.x, cy - fire.z);
       if (dist - R > LIGHT.uFireR.value) continue;
-      groups.push({ balls, cx, cy, cz, R, dist, hero: !!d.primary });
+      groups.push({ balls, cx, cy, cz, R, dist, hero: !!d.primary, away: !d.seen });
     }
     const S = LIGHT.uSph.value, G = LIGHT.uGrp.value, I = LIGHT.uGrpIdx.value;
     let k = 0, g = 0;
@@ -1228,7 +1247,9 @@ class View3D extends PD.View {
       // (o bicho 3D vai inteiro na malha dele, com o que o 2.5D pinta por cima: as notas da cantiga, as faíscas)
       if (a && this._isBicho3d(a)) continue;
       const push = a ? 30 : 0;
-      B.show({ key: a ? `b${a.id}` : `smoke${d.smoke}`, anchor, box: d.bounds, paint: d.draw, stamp: null, push, order: 1 });
+      // (a metade de trás da fumaça, com a Cuca 3D aparecendo no meio dela: antes dela, para se ver através)
+      const under = !a && d.back && this._behind.any;
+      B.show({ key: a ? `b${a.id}` : `smoke${d.smoke}`, anchor, box: d.bounds, paint: d.draw, stamp: null, push, order: 1, under });
     }
     // os efeitos na tela das camadas (nenhuma chamada a mais): na mesma malha a ordem é a do add, então todas as partes de
     // trás e depois todas as da frente, do mais longe para o mais perto (as beiradas se misturam na ordem certa). A de trás
@@ -1268,6 +1289,8 @@ class View3D extends PD.View {
       }
     }
     this._atlasIn = now;
+    // (a luz de quem está atrás de um bicho que some: antes dele, para se ver através)
+    OB.setUnder(this._behind.light);
     this.timing.atlas = SB.end();
     OB.end();
     B.end();
@@ -1609,9 +1632,9 @@ class View3D extends PD.View {
       }
       // parado (a pose não mudou mais que ¼ de pixel desde a última montagem, como o cache do 2.5D): nada a refazer. (O
       // giro e o zoom contam de 0,01 em 0,01: o boneco é o mesmo de qualquer lado, só a caixa dele na tela muda)
-      const sig = rigNumbers(a.rig);
+      const sig = rigNumbers(a.rig), wear = wearing(ch, app);
       sig.push(Math.round(this.cam.yaw * 100) * 1000, Math.round(zoom * 100) * 1000);
-      if (!near(f.sig, sig, 0.25 / Math.max(0.05, zoom))) {
+      if (!same(f.wear, wear) || !near(f.sig, sig, 0.25 / Math.max(0.05, zoom))) {
         const tp = performance.now();
         const items = f.R.prepare(f.ctx, a.rig, ch.look, ch.equipped, app);
         const box = f.boxRaw || (f.boxRaw = {});
@@ -1622,6 +1645,7 @@ class View3D extends PD.View {
         f.fig.setInkWidth(inkW);
         f.fig.update(parts, zoom * (this.dpr3 || 1));
         f.sig = sig;
+        f.wear = wear;
         f.built = true;
         f.prepParts = null;
         const te = performance.now();
@@ -1665,12 +1689,16 @@ class View3D extends PD.View {
    * (bicho3d.js), na ordem da pintura dele (pintura3d.js). Quem está fora da tela não é montado (como o boneco: some e
    * volta). Se a gravação der erro, o bicho volta para o quadro do 2.5D (avisado uma vez no console) e o resto do 3D
    * segue.
+   *
+   * Quem some ou aparece (transparente) mistura com o que já está pintado e escreve a profundidade: o que está atrás dele
+   * tem de vir antes. Os outros bichos vêm do mais longe para o mais perto; a fumaça de virar e as luzes de trás, em
+   * ORDER.under (`_behind`, para o _updateBoards).
    */
   _updateBichos(actors) {
+    const behind = (this._behind = { any: false, light: false });
     if (!this.bichos || !this.scene) return;
     const t0 = performance.now();
-    const live = new Set();
-    let any = false;
+    const live = new Set(), shown = [], t = this.cam.toCamera;
     for (const d of actors) {
       const a = d.actor;
       if (!a || !this._isBicho3d(a)) continue;
@@ -1684,10 +1712,7 @@ class View3D extends PD.View {
       }
       if (!b) b = this._addBicho(a.id);
       try {
-        // (sumindo ou aparecendo, transparente como no 2.5D: na frente de uma luz, pintado depois dela)
-        const late = alpha < 1 && this._lightBehind(d, actors);
-        b.setFade(alpha, late);
-        b.setOrder((late ? ORDER.ghosts : ORDER.bichos) + 0.02 * b.slot);
+        b.setFade(alpha);
         // (o desenho gravado do ângulo e no zoom da câmera do jogo: os detalhes que o 2.5D mostraria daqui; o que fica dentro
         // da boca do caldeirão, por cima do quadro dele: a colher mexendo o caldo, como no 2.5D. O quadro gravado de antes é
         // reaproveitado: ninguém mais olha para ele)
@@ -1695,7 +1720,12 @@ class View3D extends PD.View {
         if (b.frame.miss) throw new Error(`a gravação não entendeu ${b.frame.miss} coisa(s) do desenho`);
         b.update(b.frame, this._cauldronPull(c));
         b.group.visible = true;
-        any = true;
+        b.toward = c.pos.x * t.x + c.pos.y * t.y;
+        shown.push(b);
+        if (alpha < 1) {
+          behind.any = true;
+          behind.light = behind.light || this._lightBehind(d, actors);
+        }
       } catch (error) {
         // (o desenho do 2.5D mudou de um jeito que a gravação não entende: esse bicho volta para o quadro)
         a.__bicho3dFail = true;
@@ -1709,19 +1739,16 @@ class View3D extends PD.View {
       this._disposeBicho(b);
       this.bichos.delete(id);
     }
-    if (any) this.timing.cuca += (performance.now() - t0 - this.timing.cuca) * 0.1;
+    // (a cor e o fundo de cada um antes do próximo: na mesma ordem, as duas pinturas se misturavam)
+    shown.sort((p, q) => p.toward - q.toward).forEach((b, i) => b.setOrder(ORDER.bichos + 0.02 * i));
+    if (shown.length) this.timing.cuca += (performance.now() - t0 - this.timing.cuca) * 0.1;
   }
 
   /** Um bicho 3D novo na cena, escondido até ser montado inteiro. */
   _addBicho(id) {
     const b = new Bicho3D(this.paintMats);
     b.group.visible = false;
-    // (cada um com a cor e o fundo dele antes do próximo: o 1º lugar livre. Contando quantos há, quem chegava depois de um
-    // sair caía no lugar de outro, e as duas pinturas se misturavam)
-    const taken = new Set([...this.bichos.values()].map((o) => o.slot));
-    b.slot = 0;
-    while (taken.has(b.slot)) b.slot++;
-    b.setOrder(ORDER.bichos + 0.02 * b.slot);
+    b.setOrder(ORDER.bichos);
     this.scene.add(b.group);
     this.bichos.set(id, b);
     return b;
@@ -1729,7 +1756,8 @@ class View3D extends PD.View {
 
   /**
    * Uma camada de luz (os efeitos de um jogador: subir de nível, beber) atrás do bicho `d`, no mesmo lugar da tela? Vale
-   * enquanto ele some ou aparece: aí ele vai depois da camada, e ela aparece através dele.
+   * enquanto ele some ou aparece: aí as camadas vão antes dele, e elas aparecem através dele. (As que estão na frente
+   * dele vão junto: numa luta de vários, por 0,3 s, a luz de um fica atrás dela.)
    */
   _lightBehind(d, actors) {
     const t = this.cam.toCamera, toward = (p) => p.x * t.x + p.y * t.y, here = toward(d.actor.creature.pos), bb = d.bounds;
@@ -1755,7 +1783,7 @@ class View3D extends PD.View {
     return { x: cd.x, y: cd.y, r: Number.isFinite(cd.r) ? cd.r : 70, rim: CAULDRON_RIM, front: (BOARD_PUSH.caldeirao || 0) * this.cam.cosP + 10 };
   }
 
-  /** Os materiais dos bonecos e dos bichos 3D (para compilar e aquecer antes da porta; o `ghost` é igual ao `color`). */
+  /** Os materiais dos bonecos e dos bichos 3D (para compilar e aquecer antes da porta). */
   _figureMats() {
     return [this.figMats.toon, this.figMats.ink, this.paintMats.color, this.paintMats.depth];
   }
@@ -1874,7 +1902,7 @@ class View3D extends PD.View {
     if (this._warmHead) this._warmHead.dispose();
     this._warmHead = null;
     if (this.toca) this.toca.dispose();
-    if (this.figMats) for (const m of [...this._figureMats(), this.paintMats.ghost]) m.dispose();
+    if (this.figMats) for (const m of this._figureMats()) m.dispose();
     if (this.shadowRT) this.shadowRT.dispose();
     if (this.darkTex) this.darkTex.dispose();
     if (this.decalTex) this.decalTex.dispose();

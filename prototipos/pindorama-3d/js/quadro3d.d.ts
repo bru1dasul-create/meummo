@@ -1,4 +1,6 @@
 // Tipos do quadro3d.js (só para os testes em TypeScript).
+import type * as THREE from 'three';
+
 type Size = { w: number; h: number };
 export function packShelves(sizes: Size[], W: number, maxH: number, pad?: number): { at: ({ x: number; y: number } | null)[]; height: number };
 export function atlasSize(sizes: Size[], maxH: number, pad?: number): { W: number; H: number; at: ({ x: number; y: number } | null)[] };
@@ -15,6 +17,8 @@ type BoardSpec = {
   ground?: boolean;
   stamp?: string | null;
   order?: number;
+  /** O que é macio vem antes dos bichos 3D (ORDER.under), e não depois de tudo. */
+  under?: boolean;
   fade?: number;
   shadowed?: boolean;
   /** (só na tela dos objetos) guarda o lugar sem pintar; e precisa estar pintado já */
@@ -23,8 +27,14 @@ type BoardSpec = {
 };
 /** A câmera do 2.5D, no que os quadros usam. */
 type BoardCam = { zoom: number; sinP: number; p(pt: { x: number; y: number; z?: number }): { x: number; y: number } };
+/** De quanta opacidade para cima um ponto do quadro é miolo (esconde o que está atrás, em vez de misturar). */
+export const MIDDLE: number;
 export class Boards {
   constructor(scene: unknown);
+  /** Cada quadro, pela chave: as malhas do miolo e do que é macio. */
+  list: Map<string, { meshes: THREE.Mesh[] }>;
+  /** Os dois materiais de um quadro (o miolo e o que é macio). */
+  sampleMaterials(): THREE.ShaderMaterial[];
   begin(cam: BoardCam, camera3: unknown, dpr: number): void;
   show(spec: BoardSpec): void;
   end(): void;
@@ -34,6 +44,10 @@ export class StaticBoards {
   constructor(scene: unknown, maxTexture?: number, opts?: { order?: [number, number]; always?: boolean });
   /** O lugar de cada um na tela (u, v; a tela sobe virada), da última pintura. */
   slots: ({ u0: number; u1: number; v0: number; v1: number } | null)[];
+  meshes: THREE.Mesh[];
+  mats: THREE.ShaderMaterial[];
+  /** O que é macio antes dos bichos 3D, ou no lugar de sempre. */
+  setUnder(under: boolean): void;
   geometry: { attributes: { position: { array: ArrayLike<number> }; uv: { array: ArrayLike<number> } } };
   begin(boards: unknown, stamp: string, hold?: boolean): void;
   add(spec: BoardSpec): void;

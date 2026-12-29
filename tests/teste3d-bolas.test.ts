@@ -65,6 +65,23 @@ describe('as bolas das sombras dos bonecos', () => {
     expect(creatureBalls(null, 8, []).length).toBe(0);
   });
 
+  it('a chefe, maior (1,35), cresce em volta do pé, como o desenho', () => {
+    const foot = P(300, -80, 12), parts = { groups: [{ balls: [{ c: P(310, -80, 112), r: 20 }, { c: P(300, -60, 12), r: 10 }] }] };
+    const out = creatureBalls(parts, 8, [], 1.35, foot);
+    const want = [300 + 13.5, -80, 12 + 135, 20 * 0.92 * 1.35, 300, -80 + 27, 12, 10 * 0.92 * 1.35];
+    out.forEach((n, i) => expect(n, `número ${i}`).toBeCloseTo(want[i], 9));
+    // (do tamanho de sempre, as mesmas bolas)
+    expect(creatureBalls(parts, 8, [], 1, foot)).toEqual(creatureBalls(parts, 8, []));
+  });
+
+  it('quem está fora da tela (a sombra comprida ainda aparece) nunca tira a vez de quem está nela', () => {
+    const g = (name: string, dist: number, q: object = {}) => ({ name, balls: new Array(8 * 4).fill(1), dist, hero: false, ...q });
+    const all = [g('fora, perto', 50, { away: true }), g('longe', 900), g('fora, longe', 700, { away: true }), g('perto', 200), g('herói', 1000, { hero: true })];
+    const pick = (n: number) => pickShadowGroups(all, 999, n).map((q) => q.name);
+    expect(pick(5)).toEqual(['herói', 'perto', 'longe', 'fora, perto', 'fora, longe']);
+    expect(pick(3)).toEqual(['herói', 'perto', 'longe']);
+  });
+
   it('a bola de cada grupo envolve todas as bolas dele', () => {
     const out = rigBalls(fakeRig(), 1, []);
     const { cx, cy, cz, R } = groupSphere(out);
