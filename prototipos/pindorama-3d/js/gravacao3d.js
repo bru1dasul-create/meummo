@@ -126,7 +126,7 @@ const CAP = {
   s: 0,
   V: null,
 };
-/** Os eixos da tela da câmera que grava, no mundo (cm por px no zoom 1): R (para a direita) e D (para baixo). */
+/** Os eixos da tela da câmera que grava, no mundo (unitários, 1 cm no plano da tela): R (para a direita) e D (para baixo). */
 const AXES = new Float64Array(6);
 /** O 2.5D pintou algo que a gravação não sabe guardar (uma cor com nome, um degradê reto, um texto, um recorte...). */
 const missed = () => {
@@ -314,15 +314,14 @@ function recAt(x, y) {
 
 const CAMS = new WeakMap();
 /**
- * A câmera que grava (uma por PD): a mesma conta do 2.5D (ortográfica, zoom 1: 1 px = 1 cm no plano da tela), apontada
- * a cada quadro para a cara do bicho. Durante a pose (`_rig`), o "para a câmera" é o da câmera de sempre: é por ele que
+ * A câmera que grava (uma por PD): a mesma conta do 2.5D (ortográfica, no zoom do jogo: `zoom` px = 1 cm no plano da
+ * tela), apontada a cada quadro para a cara do bicho. Durante a pose (`_rig`), o "para a câmera" é o da câmera de sempre: é por ele que
  * a Cuca escolhe a mão da colher.
  */
 function captureCam(PD) {
   let cam = CAMS.get(PD);
   if (cam) return cam;
   cam = new PD.IsoCamera();
-  cam.zoom = 1;
   cam.dpr = 1;
   const rest = { ...new PD.IsoCamera().toCamera };
   let paint = rest;
@@ -454,7 +453,7 @@ function cloudOf(flat) {
   CAP.pn = n;
 }
 
-/** O tubo de um braço: as duas pontas (gravadas) e os raios (px no zoom 1 = cm). */
+/** O tubo de um braço: as duas pontas (gravadas) e os raios (px da tela). */
 function limbOf(pts, rads) {
   const a = pts && pts[0] ? recAt(pts[0].x, pts[0].y) : -1;
   const b = pts && pts[1] ? recAt(pts[1].x, pts[1].y) : -1;
@@ -1300,11 +1299,15 @@ function paintOrder(frame, arms) {
  * `view`: de onde a câmera do jogo olha (o `toCamera` dela, unitário, para a câmera); sem ele, olhando a cara do bicho.
  * `old`: um quadro desta função que quem chama não usa mais (o de antes, do mesmo bicho): as listas dele são
  * reaproveitadas e ele passa a ser o novo. Sem ele, um quadro novo.
+ * `zoom`: o da câmera do jogo (px por cm). As peças saem em cm em qualquer zoom, mas o 2.5D pinta diferente em cada um: os
+ * riscos têm no mínimo 1 px (no celular em pé, 1 px são uns 3 cm) e, de longe, ela vai sem as garras, as costuras do xale e
+ * as escamas do focinho. Gravada sempre no zoom 1, no celular a Cuca 3D ficava com os riscos finos demais e a colher grossa.
  * Nada do bicho muda (a pose só é lida; o `__parts` que o view3d guarda para a sombra no fogo fica o de antes).
  */
-export function captureCreature(PD, c, view = null, old = null) {
+export function captureCreature(PD, c, view = null, old = null, zoom = 1) {
   installCapture(PD);
   const cam = captureCam(PD);
+  cam.zoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
   const keep = c.__parts;
   const hadRig = Object.prototype.hasOwnProperty.call(c, '_rig');
   const ownRig = c._rig;

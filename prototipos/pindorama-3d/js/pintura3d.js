@@ -8,8 +8,11 @@
 import * as THREE from 'three';
 import { LIGHT_GLSL, SRGB_TO_LINEAR_GLSL, withLight } from './luz3d.js';
 
-/** O maior contorno que cabe no ponto (cm): a largura vai em 1 byte (cShade.a). */
-export const INK_MAX = 3;
+/**
+ * O maior contorno que cabe no ponto (cm): a largura vai em 1 byte (cShade.a). O 2.5D nunca pinta um risco com menos de
+ * 1 px: no celular em pé, 1 px são 2,3 a 3,1 cm; com os Olhos de Gavião (a câmera mais longe), 4 cm.
+ */
+export const INK_MAX = 6;
 
 const PAINT_V = /* glsl */ `
   attribute vec4 cBase;
@@ -72,9 +75,13 @@ const PAINT_F = /* glsl */ `
     else gl_FragColor = vec4(c * vK.x, vK.x);
   }`;
 
-/** Os dois materiais de um bicho: { color, depth } (o mesmo programa). `uFade`: a transparência do bicho todo. */
+/**
+ * Os materiais de um bicho: a cor (`color`), o fundo (`depth`) e a cor de quem some na frente de uma luz (`ghost`: a mesma
+ * pintura, desenhada com as camadas transparentes; Bicho3D.setFade). É o mesmo programa. `uFade`: a transparência do bicho
+ * todo; `uInkScale`: o tamanho dele (a chefe maior tem o contorno maior).
+ */
 export function paintMaterials(light) {
-  const make = (depthOnly) => new THREE.ShaderMaterial({
+  const make = (depthOnly, transparent) => new THREE.ShaderMaterial({
     uniforms: withLight({
       uLight: { value: light },
       uShadeAt: { value: -0.2 },
@@ -90,6 +97,7 @@ export function paintMaterials(light) {
     blendDst: THREE.OneMinusSrcAlphaFactor,
     depthWrite: depthOnly,
     colorWrite: !depthOnly,
+    transparent,
   });
-  return { color: make(false), depth: make(true) };
+  return { color: make(false, false), depth: make(true, false), ghost: make(false, true) };
 }

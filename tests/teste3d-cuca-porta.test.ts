@@ -65,7 +65,7 @@ type Game = {
 };
 
 /** Os bichos 3D feitos e ainda não soltos (cada um tem duas malhas na memória da placa de vídeo) e cada gravação feita. */
-const { alive, count, captures } = vi.hoisted(() => ({ alive: new Set<object>(), count: { made: 0 }, captures: [] as Array<{ c: unknown; view: Vec }> }));
+const { alive, count, captures } = vi.hoisted(() => ({ alive: new Set<object>(), count: { made: 0 }, captures: [] as Array<{ c: unknown; view: Vec; zoom?: number }> }));
 vi.mock('../prototipos/pindorama-3d/js/bicho3d.js', async (original) => {
   const m = await original<typeof import('../prototipos/pindorama-3d/js/bicho3d.js')>();
   class Counted extends m.Bicho3D {
@@ -83,9 +83,9 @@ vi.mock('../prototipos/pindorama-3d/js/bicho3d.js', async (original) => {
 });
 vi.mock('../prototipos/pindorama-3d/js/gravacao3d.js', async (original) => {
   const m = await original<typeof import('../prototipos/pindorama-3d/js/gravacao3d.js')>();
-  const captureCreature: typeof m.captureCreature = (pd, c, view, old) => {
-    captures.push({ c, view: view as Vec });
-    return m.captureCreature(pd, c, view, old);
+  const captureCreature: typeof m.captureCreature = (pd, c, view, old, zoom) => {
+    captures.push({ c, view: view as Vec, zoom });
+    return m.captureCreature(pd, c, view, old, zoom);
   };
   return { ...m, captureCreature };
 });
@@ -105,7 +105,12 @@ beforeAll(async () => {
   }
   PD = sandbox.window.PD as Game;
   // (a view e o pintor dos personagens do 2.5D: aqui, só para o view3d.js abrir)
-  PD.View = class {};
+  PD.View = class {
+    // (o objeto do mapa mais perto: view.js. Aqui não há mapa)
+    _nearProp() {
+      return null;
+    }
+  };
   PD.CharacterRenderer = class {
     circle() {
       return {};

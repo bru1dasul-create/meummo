@@ -83,9 +83,10 @@ export function room<T extends Float64Array | Int32Array>(L: T, need: number): T
 export function installCapture(PD: unknown): void;
 /**
  * Grava um quadro do desenho do bicho (sem mudar nada dele); `view`: de onde a câmera do jogo olha (sem ela, a cara);
- * `old`: um quadro que ninguém usa mais, para reaproveitar (ele passa a ser o novo; sem ele, um quadro novo).
+ * `old`: um quadro que ninguém usa mais, para reaproveitar (ele passa a ser o novo; sem ele, um quadro novo); `zoom`: o
+ * da câmera do jogo (px por cm; 1 sem ele): a grossura dos riscos e os detalhes que o 2.5D pinta nele.
  */
-export function captureCreature(PD: unknown, creature: unknown, view?: GamePoint | null, old?: CaptureFrame | null): CaptureFrame;
+export function captureCreature(PD: unknown, creature: unknown, view?: GamePoint | null, old?: CaptureFrame | null, zoom?: number): CaptureFrame;
 /** Roda `fn` com o lado do bicho (a mão da colher) escolhido pela câmera de sempre, como na gravação. */
 export function withRestSide<T>(PD: unknown, creature: unknown, fn: () => T): T;
 /** Quantas peças de cada tipo (os detalhes pintados num volume com `@`: 'ell@'). */

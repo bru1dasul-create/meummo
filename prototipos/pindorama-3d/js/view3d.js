@@ -1,12 +1,14 @@
 // O desenho 3D do teste ([arte], 17/12; o dono: "pode seguir, a arte faz tudo" e "Incluir câmera girando").
 //
 // A PD.View3D HERDA a PD.View do 2.5D (prototipos/pindorama-25d/js/view.js) e troca só a pintura: andar, esqueleto,
-// animações, a Cuca virando, o caldeirão, nomes, balões, o escuro... tudo continua o mesmo código. O Birim (e cada
-// jogador) é montado em 3D (Three.js) numa tela WebGL fora da página, na pose do quadro, e entra de dois jeitos:
-//   - na câmera de sempre: a Toca é a pintura do 2.5D e cada boneco 3D é copiado para a tela no lugar do desenho dele,
-//     na mesma ordem (quem está atrás do caldeirão fica atrás dele). Só o boneco muda: a comparação da parada 1;
-//   - girando a câmera: tudo em 3D, com a Toca ainda em blocos (a Toca de verdade em 3D é a etapa 2). Por cima, como no
-//     2.5D: os bichos e os NPCs (ainda pintados pelo 2.5D), o escuro, a chuva, os nomes e os balões.
+// animações, a Cuca virando, o caldeirão, nomes, balões, o escuro... tudo continua o mesmo código. Fora da Toca, o jogo é
+// o 2.5D de sempre. Na Toca, em qualquer giro da câmera, tudo é desenhado em 3D (Three.js) numa tela WebGL embaixo da de
+// sempre:
+//   - o chão, as pedras e a luz do fogo (toca3d.js, chao3d.js, luz3d.js: a etapa 2);
+//   - o Birim (e cada jogador), montado na pose do quadro (figura3d.js: a etapa 1);
+//   - a Cuca, com o desenho do 2.5D gravado e montado em 3D (gravacao3d.js, bicho3d.js, pintura3d.js: a etapa 3);
+//   - os objetos, os efeitos e os outros bichos, pintados pelo 2.5D em quadros de pé (quadro3d.js).
+// Por cima, na tela de sempre, o que o 2.5D pinta depois do escuro: a chuva, os nomes e os balões.
 // A câmera é a mesma do 2.5D (camera3d.js), e dá para girar em volta do herói (os botões do selo "Teste 3D" ou as
 // teclas [ e ]). Botão "2.5D" mostra o desenho de sempre no mesmo lugar, para comparar. Se o 3D não abrir, der erro, não
 // compilar no aparelho ou perder a tela (celular trocando de app), volta sozinho para o 2.5D.
@@ -156,6 +158,11 @@ const FIRE_Z = 34;
  */
 const FX_R = 95;
 const FX_TOP = 330;
+/** A fumaça de virar: quanto cada metade fica do meio dela, pela câmera (cm, no chão): a de trás para lá, a da frente para cá. */
+const SMOKE_BACK = 64;
+const SMOKE_FRONT = 120;
+/** Até onde o caldeirão conta para a chefe (cm, entre os pés): a mesma folga que o 2.5D dá à bruxa (view.js). */
+const CAULDRON_NEAR = 260;
 /** A que distância da Toca (cm) o 3D começa a se preparar (pintar o chão, montar o herói): antes de ele chegar. */
 const PREP_NEAR = 1500;
 /** Quanto a preparação usa de cada quadro (ms). Um passo pesado (subir uma textura, um desenho do aquecimento) vai sozinho. */
@@ -510,7 +517,7 @@ class View3D extends PD.View {
     const warm = new THREE.Group();
     // (os de mentira dos quadros ficam guardados até o fim: soltos, o three jogaria fora o programa compilado)
     this._warmMats = this.boards.sampleMaterials();
-    for (const m of [...this._figureMats(), ...this._warmMats]) warm.add(new THREE.Mesh(dummy, m));
+    for (const m of [...this._figureMats(), this.paintMats.ghost, ...this._warmMats]) warm.add(new THREE.Mesh(dummy, m));
     // (e os da cabeça do Birim: o boné cortado, a tinta dele e as peças pequenas, que antes compilavam no 1º quadro 3D)
     if (BIRIM) {
       this._warmHead = new HeadExtras3D(this.light, BIRIM);
@@ -692,10 +699,9 @@ class View3D extends PD.View {
       capture: (c, part, turn) => {
         // (as partes guardadas como no quadro 3D, e antes de recortar uma: o recorte devolve o que achou)
         keepParts(c);
-        return paintOnly(c, part, () => captureCreature(PD, c, turnedView(this.cam.toCamera, turn), old));
+        return paintOnly(c, part, () => captureCreature(PD, c, turnedView(this.cam.toCamera, turn), old, this.cam.zoom));
       },
       update: (b, frame, c) => {
-        b.inkScale = this._bichoInk();
         b.update(frame, this._cauldronPull(c));
         old = frame;
       },
@@ -1104,12 +1110,29 @@ class View3D extends PD.View {
     if (this._smokes && this._smokes.length) {
       const smokes = [];
       this._smokeDrawables(smokes, seen);
-      for (const s of smokes) {
+      for (let i = 0; i + 1 < smokes.length; i += 2) this._faceSmoke(smokes[i], smokes[i + 1]);
+      smokes.forEach((s, i) => {
         s.seen = true;
+        s.smoke = i;
         list.push(s);
-      }
+      });
     }
     return list;
+  }
+
+  /**
+   * As duas metades da fumaça de virar (`back` e `front`), em volta do lugar dela, pela câmera de agora. O 2.5D as põe 64 cm
+   * para lá e para cá pela câmera de sempre: girada, as duas iam para o mesmo lado, e a Cuca virava na frente da fumaça. A
+   * da frente vai um pouco mais longe: o focinho da chefe, que aqui tem volume, furava ela.
+   */
+  _faceSmoke(back, front) {
+    const t = this.cam.toCamera, h = Math.hypot(t.x, t.y) || 1;
+    const mid = (a, b) => (back.fp[a] + back.fp[b] + front.fp[a] + front.fp[b]) / 4;
+    const x = mid('x0', 'x1'), y = mid('y0', 'y1');
+    for (const [s, d] of [[back, -SMOKE_BACK], [front, SMOKE_FRONT]]) {
+      const cx = x + (t.x / h) * d, cy = y + (t.y / h) * d;
+      s.fp = { x0: cx - 25, x1: cx + 25, y0: cy - 25, y1: cy + 25 };
+    }
   }
 
   /**
@@ -1205,7 +1228,7 @@ class View3D extends PD.View {
       // (o bicho 3D vai inteiro na malha dele, com o que o 2.5D pinta por cima: as notas da cantiga, as faíscas)
       if (a && this._isBicho3d(a)) continue;
       const push = a ? 30 : 0;
-      B.show({ key: a ? `b${a.id}` : `smoke${d.fp.x0.toFixed(0)}${d.fp.y0.toFixed(0)}`, anchor, box: d.bounds, paint: d.draw, stamp: null, push, order: 1 });
+      B.show({ key: a ? `b${a.id}` : `smoke${d.smoke}`, anchor, box: d.bounds, paint: d.draw, stamp: null, push, order: 1 });
     }
     // os efeitos na tela das camadas (nenhuma chamada a mais): na mesma malha a ordem é a do add, então todas as partes de
     // trás e depois todas as da frente, do mais longe para o mais perto (as beiradas se misturam na ordem certa). A de trás
@@ -1661,13 +1684,14 @@ class View3D extends PD.View {
       }
       if (!b) b = this._addBicho(a.id);
       try {
-        // (sumindo ou aparecendo, transparente como no 2.5D)
-        b.inkScale = this._bichoInk();
-        b.fade = alpha;
-        // (o desenho gravado do ângulo da câmera do jogo: os detalhes que o 2.5D mostraria daqui; o que fica dentro da boca
-        // do caldeirão, por cima do quadro dele: a colher mexendo o caldo, como no 2.5D. O quadro gravado de antes é
+        // (sumindo ou aparecendo, transparente como no 2.5D: na frente de uma luz, pintado depois dela)
+        const late = alpha < 1 && this._lightBehind(d, actors);
+        b.setFade(alpha, late);
+        b.setOrder((late ? ORDER.ghosts : ORDER.bichos) + 0.02 * b.slot);
+        // (o desenho gravado do ângulo e no zoom da câmera do jogo: os detalhes que o 2.5D mostraria daqui; o que fica dentro
+        // da boca do caldeirão, por cima do quadro dele: a colher mexendo o caldo, como no 2.5D. O quadro gravado de antes é
         // reaproveitado: ninguém mais olha para ele)
-        b.frame = captureCreature(PD, c, this.cam.toCamera, b.frame);
+        b.frame = captureCreature(PD, c, this.cam.toCamera, b.frame, this.cam.zoom);
         if (b.frame.miss) throw new Error(`a gravação não entendeu ${b.frame.miss} coisa(s) do desenho`);
         b.update(b.frame, this._cauldronPull(c));
         b.group.visible = true;
@@ -1692,31 +1716,46 @@ class View3D extends PD.View {
   _addBicho(id) {
     const b = new Bicho3D(this.paintMats);
     b.group.visible = false;
-    // (cada um com a cor e o fundo dele antes do próximo)
-    b.setOrder(ORDER.bichos + 0.02 * (this.bichos.size % 100));
+    // (cada um com a cor e o fundo dele antes do próximo: o 1º lugar livre. Contando quantos há, quem chegava depois de um
+    // sair caía no lugar de outro, e as duas pinturas se misturavam)
+    const taken = new Set([...this.bichos.values()].map((o) => o.slot));
+    b.slot = 0;
+    while (taken.has(b.slot)) b.slot++;
+    b.setOrder(ORDER.bichos + 0.02 * b.slot);
     this.scene.add(b.group);
     this.bichos.set(id, b);
     return b;
   }
 
-  /** A escala do contorno dos bichos: o do 2.5D, 1,1 cm e nunca menos que 1 pixel. */
-  _bichoInk() {
-    const w = 1.1 * this.cam.zoom;
-    return Math.max(1, w) / w;
+  /**
+   * Uma camada de luz (os efeitos de um jogador: subir de nível, beber) atrás do bicho `d`, no mesmo lugar da tela? Vale
+   * enquanto ele some ou aparece: aí ele vai depois da camada, e ela aparece através dele.
+   */
+  _lightBehind(d, actors) {
+    const t = this.cam.toCamera, toward = (p) => p.x * t.x + p.y * t.y, here = toward(d.actor.creature.pos), bb = d.bounds;
+    for (const o of actors) {
+      const a = o.actor;
+      if (!a || !a.ch || a.creature || !(a.levelFx || a.consumeFx) || !o.seen) continue;
+      if (toward(a.ch.pos) >= here) continue;
+      const box = bb && this._fxBox(a, o.bounds);
+      if (!box || (box.x0 < bb.x1 && box.x1 > bb.x0 && box.y0 < bb.y1 && box.y1 > bb.y0)) return true;
+    }
+    return false;
   }
 
   /**
-   * A boca do caldeirão perto do bicho (o 2.5D passa o caldeirão para a Cuca: `cauldron`), para a Cuca 3D ficar por cima
-   * do quadro dele onde está dentro da boca (Bicho3D.update). O quadro em pé vai BOARD_PUSH.caldeirao cm para a câmera
-   * pela linha de visão: na horizontal, × cos do ângulo da câmera; mais 10 cm de folga.
+   * A boca do caldeirão perto do bicho, para a Cuca 3D ficar por cima do quadro dele onde está dentro da boca
+   * (Bicho3D.update). O 2.5D só passa o caldeirão para a bruxa do dia (`cauldron`: ela mexe o caldo); a chefe, que luta em
+   * volta dele, usa o mais perto (sem isto, o quadro dele cortava o focinho e a colher dela). O quadro em pé vai
+   * BOARD_PUSH.caldeirao cm para a câmera pela linha de visão: na horizontal, × cos do ângulo da câmera; mais 10 cm de folga.
    */
   _cauldronPull(c) {
-    const cd = c.cauldron;
+    const cd = c.cauldron || this._nearProp('caldeirao', c.pos, CAULDRON_NEAR);
     if (!cd || !Number.isFinite(cd.x) || !Number.isFinite(cd.y)) return null;
     return { x: cd.x, y: cd.y, r: Number.isFinite(cd.r) ? cd.r : 70, rim: CAULDRON_RIM, front: (BOARD_PUSH.caldeirao || 0) * this.cam.cosP + 10 };
   }
 
-  /** Os materiais dos bonecos e dos bichos 3D (para compilar e aquecer antes da porta). */
+  /** Os materiais dos bonecos e dos bichos 3D (para compilar e aquecer antes da porta; o `ghost` é igual ao `color`). */
   _figureMats() {
     return [this.figMats.toon, this.figMats.ink, this.paintMats.color, this.paintMats.depth];
   }
@@ -1835,7 +1874,7 @@ class View3D extends PD.View {
     if (this._warmHead) this._warmHead.dispose();
     this._warmHead = null;
     if (this.toca) this.toca.dispose();
-    if (this.figMats) for (const m of this._figureMats()) m.dispose();
+    if (this.figMats) for (const m of [...this._figureMats(), this.paintMats.ghost]) m.dispose();
     if (this.shadowRT) this.shadowRT.dispose();
     if (this.darkTex) this.darkTex.dispose();
     if (this.decalTex) this.decalTex.dispose();

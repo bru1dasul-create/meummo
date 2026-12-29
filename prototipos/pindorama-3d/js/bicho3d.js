@@ -774,15 +774,47 @@ function lineEllipsoid(E) {
 /** O lugar Q[5], Q[6] está dentro do triângulo (com uma folga de nada)? */
 const inside = () => Q[5] >= -1e-4 && Q[6] >= -1e-4 && Q[5] + Q[6] <= 1 + 1e-4;
 
-/** Do casco: a soma das normais em cada ponto, e a das faces da base (só o contorno as conta). */
+/** Do casco: a soma das normais em cada ponto, e a das faces da base e da tampa (só o contorno as conta). */
 let SUM_N = new Float32Array(3 * 512), SUM_B = new Float32Array(3 * 512);
+/**
+ * A tampa de cima (a saia): a face quase deitada. A partir de `LID_FLAT` (o quanto ela olha para cima) ela sai da conta da
+ * luz, e a luz dela vai por igual na altura toda: os lados viram `LID_LIGHT` para cima (escolhido nas fotos: na câmera de
+ * sempre, a sombra fica numa faixa do lado direito, perto da meia-lua do 2.5D; sem isto, tomava metade do avental).
+ */
+const LID_UP = 0.95, LID_FLAT = 0.99, LID_LIGHT = 0.28;
+/** Os n pontos de PT são altos? 0 até a altura de 0,8 da largura, 1 de 1,2 em diante (ela cai aos poucos, sem salto). */
+function tallness(n) {
+  const T = PT;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < n * 3; i += 3) {
+    x0 = Math.min(x0, T[i]);
+    x1 = Math.max(x1, T[i]);
+    y0 = Math.min(y0, T[i + 1]);
+    y1 = Math.max(y1, T[i + 1]);
+    z0 = Math.min(z0, T[i + 2]);
+    z1 = Math.max(z1, T[i + 2]);
+  }
+  return Math.max(0, Math.min(1, ((y1 - y0) / Math.max(x1 - x0, z1 - z0, 1e-6) - 0.8) / 0.4));
+}
+/** Soma a normal (x, y, z) de uma face nos três pontos dela, cada um com o ângulo da face ali. */
+function addFace(S, a, b, c, x, y, z, A, B, C) {
+  S[a] += x * A;
+  S[a + 1] += y * A;
+  S[a + 2] += z * A;
+  S[b] += x * B;
+  S[b + 1] += y * B;
+  S[b + 2] += z * B;
+  S[c] += x * C;
+  S[c + 1] += y * C;
+  S[c + 2] += z * C;
+}
 /** O contorno em 1 byte (cm, até INK_MAX) e a transparência em 1 byte. */
 const inkByte = (cm) => Math.max(0, Math.min(255, Math.round((cm / INK_MAX) * 255)));
 const opByte = (a) => Math.max(0, Math.min(255, Math.round(a * 255)));
 /** Os anéis do brilho em volta: a distância da beirada (em desvios do borrão) e a força. */
 const HALO_AT = [0, 0.8, 2], HALO_A = [1, 0.4, 0];
-/** Um pouco acima do chão (cm), e o tanto a mais do contorno do corpo (1,1 cm, até 1,5 vez do lado da sombra). */
-const FLOOR_UP = 0.4, FLOOR_INK = 1.7;
+/** Um pouco acima do chão (cm), e o tanto a mais por cm de contorno (até 1,5 vez dele, do lado da sombra). */
+const FLOOR_UP = 0.4, FLOOR_INK = 1.55;
 
 /**
  * A Cuca (ou outro bicho pintado do 2.5D) em 3D, numa malha só, montada na ordem da pintura: `update(frame, pull)` recebe
@@ -809,9 +841,8 @@ export class Bicho3D {
     this.uploads = 0;
     /** O último quadro gravado, para quem grava reaproveitar no próximo (captureCreature, `old`). */
     this.frame = null;
-    /** A transparência do bicho todo e a escala do contorno (1: a do 2.5D no zoom 1). */
+    /** A transparência do bicho todo (1: opaco): `setFade`. */
     this.fade = 1;
-    this.inkScale = 1;
     /** Os volumes e os braços do quadro: o lugar da peça na lista → o pedaço (null: não é um). */
     this.owners = [];
     this._pool = [];
@@ -819,7 +850,9 @@ export class Bicho3D {
     this._slotOf = [];
     /** Os pontos da colher com a mão: [do, até, do, até...]. */
     this._tool = [];
-    /** O tamanho dela (a chefe maior). */
+    /** Quanto a casca que acabou de sair virou para cima (a luz da tampa: `_shell`). */
+    this._lift = 0;
+    /** O tamanho dela (a chefe maior, com o contorno junto, como no 2.5D). */
     this._size = 1;
     const empty = new THREE.BufferGeometry();
     this.mesh = new THREE.Mesh(empty, mats.color);
@@ -831,7 +864,7 @@ export class Bicho3D {
       m.onBeforeRender = () => {
         const u = m.material.uniforms;
         u.uFade.value = this.fade;
-        u.uInkScale.value = this.inkScale * this._size;
+        u.uInkScale.value = this._size;
         m.material.uniformsNeedUpdate = true;
       };
       this.group.add(m);
@@ -842,6 +875,17 @@ export class Bicho3D {
   setOrder(n) {
     this.mesh.renderOrder = n;
     this.depthMesh.renderOrder = n + 0.01;
+  }
+  /**
+   * A transparência do bicho todo (sumindo ou aparecendo). Transparente, ele não esconde ninguém: sem a passada do fundo, a
+   * luz que está atrás aparece através dele (com ela, a silhueta ficava escura na frente da luz até o fim do sumiço).
+   * `late`: pintado com as camadas transparentes (o material `ghost`), para vir depois das de luz que estão atrás dele; a
+   * ordem (`setOrder`) é de quem chama.
+   */
+  setFade(k, late = false) {
+    this.fade = k;
+    this.depthMesh.visible = !(k < 1);
+    this.mesh.material = k < 1 && late ? this.mats.ghost : this.mats.color;
   }
 
   /**
@@ -1063,7 +1107,7 @@ export class Bicho3D {
       SUM_B = new Float32Array(n * 6);
     }
     const sides = SUM_N.fill(0, 0, n * 3);
-    let base = false;
+    let base = false, tall = -1, lift = 0;
     for (let k = 0; k < tri.length; k += 3) {
       const a = tri[k] * 3, b = tri[k + 1] * 3, c = tri[k + 2] * 3;
       const ax = T[a], ay = T[a + 1], az = T[a + 2], bx = T[b], by = T[b + 1], bz = T[b + 2], cx = T[c], cy = T[c + 1], cz = T[c + 2];
@@ -1079,29 +1123,31 @@ export class Bicho3D {
       fy *= sg / fl;
       fz *= sg / fl;
       // (a base, virada para baixo, a câmera nunca vê: somada, ela entortava a luz da barra da saia e do xale. O contorno
-      // da barra precisa dela: sem a base, o da saia caída alargava para cima, por baixo da própria saia)
-      if (fy < -0.7 && !base) {
-        SUM_B.fill(0, 0, n * 3);
-        base = true;
+      // da barra precisa dela: sem a base, o da saia caída alargava para cima, por baixo da própria saia. A tampa de cima da
+      // saia em pé fica dentro do corpo, e também só vai para o contorno: ela clareava só o alto, e a sombra do desenho
+      // fechava numa cúpula escura no meio do pano)
+      let hide = fy < -0.7 ? 1 : 0;
+      if (fy > LID_UP) {
+        if (tall < 0) tall = tallness(n);
+        hide = tall * Math.min(1, (fy - LID_UP) / (LID_FLAT - LID_UP));
+        lift = Math.max(lift, hide * LID_LIGHT);
       }
-      const S = fy < -0.7 ? SUM_B : sides;
       const angA = arc((abx * acx + aby * acy + abz * acz) / (lab * lac));
       const angB = arc(-(abx * bcx + aby * bcy + abz * bcz) / (lab * lbc));
       const angC = Math.max(0, Math.PI - angA - angB);
-      S[a] += fx * angA;
-      S[a + 1] += fy * angA;
-      S[a + 2] += fz * angA;
-      S[b] += fx * angB;
-      S[b + 1] += fy * angB;
-      S[b + 2] += fz * angB;
-      S[c] += fx * angC;
-      S[c + 1] += fy * angC;
-      S[c + 2] += fz * angC;
+      if (hide < 1) addFace(sides, a, b, c, fx, fy, fz, angA * (1 - hide), angB * (1 - hide), angC * (1 - hide));
+      if (hide > 0) {
+        if (!base) SUM_B.fill(0, 0, n * 3);
+        base = true;
+        addFace(SUM_B, a, b, c, fx, fy, fz, angA * hide, angB * hide, angC * hide);
+      }
     }
     out.room(used.length, 0);
     const P = out.P, N = out.N;
     for (let j = 0, v = out.n * 3; j < used.length; j++, v += 3) {
-      const i = used[j] * 3, nx = sides[i], ny = sides[i + 1], nz = sides[i + 2];
+      const i = used[j] * 3, nx = sides[i], nz = sides[i + 2];
+      let ny = sides[i + 1];
+      if (lift > 0) ny += lift * hyp3(nx, ny, nz);
       const l = hyp3(nx, ny, nz);
       P[v] = T[i];
       P[v + 1] = T[i + 1];
@@ -1112,14 +1158,18 @@ export class Bicho3D {
       N[v + 2] = l > 1e-6 ? nz / l : 0;
     }
     out.n += used.length;
+    this._lift = lift;
     return base;
   }
-  /** O contorno da casca que acabou de sair (os pontos dele, de `first` em diante): na beirada da base, a direção com ela. */
+  /**
+   * O contorno da casca que acabou de sair (os pontos dele, de `first` em diante): na beirada da base e da tampa, a direção
+   * com elas; e sem a luz da tampa (`_lift`), que é só da cor.
+   */
   _rimNormals(used, first) {
-    const N = this.out.N, S = SUM_N, B = SUM_B;
+    const N = this.out.N, S = SUM_N, B = SUM_B, lift = this._lift;
     for (let j = 0, v = first * 3; j < used.length; j++, v += 3) {
       const i = used[j] * 3;
-      if (!B[i] && !B[i + 1] && !B[i + 2]) continue;
+      if (!(lift > 0) && !B[i] && !B[i + 1] && !B[i + 2]) continue;
       unit(S[i] + B[i], S[i + 1] + B[i + 1], S[i + 2] + B[i + 2], R1);
       N[v] = R1[0];
       N[v + 1] = R1[1];
@@ -1883,9 +1933,9 @@ export class Bicho3D {
     // o que o 2.5D pinta abaixo do chão (a concha caída) sobe até ele pela linha de visão: o lugar na tela não muda. O
     // contorno sobe mais: ele alarga para baixo na tela, onde o chão está mais perto da câmera
     if (VW[1] > 0.1) {
-      const y0 = frame.foot.z + FLOOR_UP, y1 = y0 + FLOOR_INK * s * this.inkScale, C1 = out.C1;
+      const y0 = frame.foot.z + FLOOR_UP, up = (INK_MAX / 255) * FLOOR_INK * s, C1 = out.C1;
       for (let i = 0; i < nv; i++) {
-        const k = i * 3, y = C1[i * 4 + 3] ? y1 : y0;
+        const k = i * 3, y = y0 + C1[i * 4 + 3] * up;
         if (P[k + 1] >= y) continue;
         const d = (y - P[k + 1]) / VW[1];
         P[k] += VW[0] * d;

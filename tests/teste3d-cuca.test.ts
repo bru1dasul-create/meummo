@@ -595,7 +595,7 @@ describe('a Cuca no mundo', () => {
     expect(raised).toBeGreaterThan(50);
   });
 
-  it('cada bicho tem a transparência e o contorno dele, mesmo com os materiais em comum', () => {
+  it('cada bicho tem a transparência e o tamanho dele, mesmo com os materiais em comum', () => {
     const W = loadPD();
     const both = mats();
     const make = (boss: boolean) => {
@@ -607,16 +607,38 @@ describe('a Cuca no mundo', () => {
       return b;
     };
     const a = make(false), boss = make(true);
-    a.fade = 0.4;
-    boss.inkScale = 0.9;
+    a.setFade(0.4);
     const before = (m: Creature['mesh']) => (m as unknown as { onBeforeRender: () => void }).onBeforeRender();
     const now = () => [both.color, both.depth].map((m) => [m.uniforms.uFade.value, +(m.uniforms.uInkScale.value as number).toFixed(4)]);
     for (const m of [a.mesh, a.depthMesh]) before(m);
     expect(now()).toEqual([[0.4, 1], [0.4, 1]]);
     expect(both.color.uniformsNeedUpdate && both.depth.uniformsNeedUpdate).toBe(true);
-    // (o contorno da chefe cresce com ela)
+    // (o contorno da chefe cresce com ela, como no 2.5D)
     for (const m of [boss.mesh, boss.depthMesh]) before(m);
-    expect(now()).toEqual([[1, 1.215], [1, 1.215]]);
+    expect(now()).toEqual([[1, 1.35], [1, 1.35]]);
+  });
+
+  it('sumindo, ela não esconde ninguém; na frente de uma luz, vai com as camadas transparentes; inteira, tudo volta', () => {
+    const W = loadPD();
+    const both = mats();
+    const c = W.create(0);
+    const b = new Bicho3D(both);
+    b.update(captureCreature(W.PD, c));
+    const now = () => [b.mesh.material === both.color, b.mesh.material === both.ghost, b.depthMesh.visible];
+    expect(now()).toEqual([true, false, true]);
+    b.setFade(0.5);
+    expect(now()).toEqual([true, false, false]);
+    b.setFade(0.5, true);
+    expect(now()).toEqual([false, true, false]);
+    // (a transparência chega no material que está pintando)
+    (b.mesh as unknown as { onBeforeRender: () => void }).onBeforeRender();
+    expect(both.ghost.uniforms.uFade.value).toBe(0.5);
+    // (inteira de novo: o `late` não vale)
+    b.setFade(1, true);
+    expect(now()).toEqual([true, false, true]);
+    // o mesmo desenho nos dois: só a lista do three muda (a das transparentes vem depois das opacas)
+    expect([both.color.transparent, both.ghost.transparent]).toEqual([false, true]);
+    for (const k of ['vertexShader', 'fragmentShader', 'blending', 'blendSrc', 'blendDst', 'depthWrite', 'colorWrite'] as const) expect(both.ghost[k], k).toBe(both.color[k]);
   });
 
   it('a chefe é maior (1,35), em volta do pé', () => {
@@ -640,18 +662,21 @@ describe('a Cuca no mundo', () => {
     expect(Math.abs(boss.lo - normal.lo * 1.35)).toBeLessThan(3);
   });
 
-  it('o contorno cabe no ponto dela (até 3 cm, em 1 byte) e é o do 2.5D: 1,1 cm no corpo', () => {
+  it('o contorno é o do 2.5D em qualquer zoom (1,1 cm, e nunca menos que 1 pixel) e cabe no ponto dela, em 1 byte', () => {
     const W = loadPD();
     const c = W.create(30 * DEG);
     POSES.parada(c);
-    const fr = captureCreature(W.PD, c, turnedView(W, 0));
-    const vols = fr.items.filter((it) => it.kind === 'vol' && it.ink > 0);
-    expect(vols.length).toBeGreaterThan(8);
-    expect(Math.max(...vols.map((it) => it.ink))).toBeCloseTo(1.1, 6);
-    expect(Math.max(...fr.items.map((it) => it.ink))).toBeLessThan(INK_MAX);
-    const m = sent(meshOf(fr));
-    const most = Math.max(...Array.from({ length: m.C1.length / 4 }, (_, v) => m.C1[v * 4 + 3]));
-    expect((most / 255) * INK_MAX).toBeGreaterThan(1.09);
+    // (o celular com os Olhos de Gavião, em pé e deitado; o notebook; de perto)
+    for (const zoom of [0.25, 0.32, 0.43, 0.68, 1, 1.4]) {
+      const fr = captureCreature(W.PD, c, turnedView(W, 0), null, zoom), cm = Math.max(1, 1.1 * zoom) / zoom;
+      const vols = fr.items.filter((it) => it.kind === 'vol' && it.ink > 0);
+      expect(vols.length, `${zoom}`).toBeGreaterThan(8);
+      expect(Math.max(...vols.map((it) => it.ink)), `${zoom}`).toBeCloseTo(cm, 6);
+      expect(Math.max(...fr.items.map((it) => it.ink)), `${zoom}`).toBeLessThan(INK_MAX);
+      const m = sent(meshOf(fr));
+      const most = Math.max(...Array.from({ length: m.C1.length / 4 }, (_, v) => m.C1[v * 4 + 3]));
+      expect(Math.abs((most / 255) * INK_MAX - cm), `${zoom}`).toBeLessThan(0.02);
+    }
   });
 
   it('na luta toda, nada passa de um quadro para o outro: nenhum volume sem forma e nenhum triângulo do avesso', () => {

@@ -297,8 +297,14 @@ describe('a gravação do desenho da Cuca', () => {
     const W = loadPD();
     const c = W.create(30 * DEG);
     POSES.mexendo(c);
-    const marker = { groups: [] };
-    c.__parts = marker;
+    // (como o keepParts do view3d.js: cada desenho guarda as partes que devolveu, e o da gravação não pode ficar no lugar)
+    const own = c.parts;
+    c.parts = function (this: Cuca, cam) {
+      const p = own.call(this, cam);
+      this.__parts = p;
+      return p;
+    };
+    const marker = c.parts(new W.Camera());
     const snap = () => JSON.stringify({ pos: c.pos, yaw: c.yaw, time: c.time, size: c.size, groundZ: c.groundZ });
     const before = snap();
     captureCreature(W.PD, c);

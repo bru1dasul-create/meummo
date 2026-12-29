@@ -42,10 +42,13 @@ class FakePath {
   }
 }
 
-/** O 2.5D numa caixa de areia (cada chamada, um novo: a gravação instalada num não vaza para o outro). */
-export function loadPD(Path2D: unknown = FakePath): World {
+/**
+ * O 2.5D numa caixa de areia (cada chamada, um novo: a gravação instalada num não vaza para o outro); `more`: outros
+ * arquivos dele, depois do da Cuca.
+ */
+export function loadPD(Path2D: unknown = FakePath, more: string[] = []): World {
   const sandbox: { window: { PD?: Record<string, unknown> }; Path2D: unknown } = { window: {}, Path2D };
-  for (const file of ['core/math.js', 'core/iso.js', 'core/shapes.js', 'creatures/creature.js', 'creatures/cuca.js']) {
+  for (const file of ['core/math.js', 'core/iso.js', 'core/shapes.js', 'creatures/creature.js', 'creatures/cuca.js', ...more]) {
     runInNewContext(readFileSync(new URL(`../prototipos/pindorama-25d/js/${file}`, import.meta.url), 'utf8'), sandbox);
   }
   const PD = sandbox.window.PD as Record<string, unknown>;
