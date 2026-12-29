@@ -24,13 +24,16 @@ type Game = {
   rig: { buildRig(pose: object): object };
   classes: { playerAppearance(ch: Hero): Look };
   equipment: { define(item: object): void; catalog: Map<string, object> };
+  World: { prototype: object };
 };
+/** Do mundo do 2.5D (world.js), só a poeira. */
+type Dust = { particles: { kind: string; x: number; y: number; z: number; r: number; t: number; life: number }[]; _dust(x: number, y: number, z: number, strength: number): void };
 
 let W: World;
 let PD: Game;
 beforeAll(async () => {
   const body = ['body', 'rig', 'animator', 'renderer', 'equipment', 'classes', 'birim'].map((n) => `character/${n}.js`);
-  W = loadPD(undefined, [...body, 'slingshot.js', 'guard.js', 'view.js']);
+  W = loadPD(undefined, [...body, 'slingshot.js', 'guard.js', 'world/world.js', 'view.js']);
   PD = W.PD as unknown as Game;
   vi.stubGlobal('window', { PD: W.PD });
   // @ts-expect-error (o view3d.js é JavaScript, sem tipos)
@@ -160,5 +163,43 @@ describe('a sombra do fogo (view3d.js)', () => {
     });
     v._updateSpheres([{ actor: up, seen: true }]);
     expect(top() - boss).toBeCloseTo(40, 5);
+  });
+});
+
+describe('o chão do 3D (view3d.js, _updateDecal)', () => {
+  it('a poeira de quem corre sai no pé, depois das sombras; o que não é poeira fica de fora', () => {
+    const v = view() as unknown as { cam: { viewX: number; viewY: number; zoom: number; p(q: object): Dot }; [k: string]: unknown };
+    const world: Dust = Object.assign(Object.create(PD.World.prototype) as object, { cam: v.cam, particles: [] }) as unknown as Dust;
+    // a poeira de um passo de quem corre (a mesma chamada do 2.5D: world.js, update)
+    world._dust(120, 40, 0, 0.35);
+    const dust = [...world.particles];
+    expect(dust.length).toBeGreaterThan(3);
+    // (uma faísca, bem longe: a do 2.5D sai por cima de tudo, não no chão)
+    world.particles.push({ ...dust[0]!, kind: 'faisca', x: 900 });
+    // a tela do chão: guarda a ordem e onde cada bolinha cai (em px da tela do jogo)
+    const did: string[] = [];
+    const dots: (Dot & { alpha: number })[] = [];
+    let m = [1, 0, 0, 1, 0, 0];
+    const ctx = {
+      globalAlpha: 1,
+      setTransform: (...a: number[]) => void (m = a),
+      clearRect: () => did.push('limpa'),
+      beginPath() {},
+      fill() {},
+      arc(x: number, y: number) {
+        did.push('poeira');
+        dots.push({ x: (x * m[0]! + m[4]!) * 2, y: (y * m[3]! + m[5]!) * 2, alpha: ctx.globalAlpha });
+      },
+    };
+    Object.assign(v, { world, decal: { width: 0, height: 0 }, decalCtx: ctx, decalTex: null, warnings: [], fire: null });
+    (v._updateDecal as (list: object[]) => void)([{ seen: true, drawShadow: () => did.push('sombra') }]);
+    // três bolinhas por nuvenzinha, por cima das sombras
+    expect(did).toEqual(['limpa', 'sombra', ...dust.flatMap(() => ['poeira', 'poeira', 'poeira'])]);
+    dots.forEach((q, i) => {
+      const at = v.cam.p(dust[Math.floor(i / 3)]!);
+      expect(Math.hypot(q.x - (at.x - v.cam.viewX), q.y - (at.y - v.cam.viewY)), `a bolinha ${i}`).toBeLessThan(10 * v.cam.zoom);
+      expect(q.alpha).toBeCloseTo(0.55, 5);
+    });
+    expect(ctx.globalAlpha).toBe(1);
   });
 });

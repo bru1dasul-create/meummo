@@ -1508,7 +1508,7 @@ class View3D extends PD.View {
     LIGHT.uDarkOn.value = 1;
   }
 
-  /** O chão do 2.5D por cima do chão pintado: os avisos dos golpes e as sombras de cada um (como o 2.5D pinta). */
+  /** O chão do 2.5D por cima do chão pintado: os avisos dos golpes, as sombras e a poeira (como o 2.5D pinta). */
   _updateDecal(actors) {
     const cam = this.cam;
     const Q = 2;
@@ -1543,6 +1543,8 @@ class View3D extends PD.View {
       d.drawShadow(ctx);
       ctx.globalAlpha = 1;
     }
+    // a poeira de quem corre, rola e cai do pulo: junto das sombras, antes de tudo o que está em pé (world.js, draw)
+    for (const p of this.world.particles) if (p.kind === 'poeira') this.world._drawParticle(ctx, p);
     this.decalTex.needsUpdate = true;
     DECAL.uDecalOn.value = 1;
   }
