@@ -331,12 +331,16 @@
         left: calc(62px + (100% - 62px) * var(--m));
         border-left: 1.5px dashed var(--soft);
       }
-      .goal-name {
-        padding-left: calc(62px + (100% - 62px) * var(--m));
+      .goal span {
+        position: absolute;
+        top: calc(100% + 2px);
+        transform: translateX(-50%);
         font-size: 14px;
         color: var(--soft);
         white-space: nowrap;
-        margin-left: -14px;
+      }
+      .bars:has(.goal) {
+        margin-bottom: 40px;
       }
       table {
         border-collapse: collapse;
@@ -1090,7 +1094,9 @@
             max = Math.max(60, a.fps, b.fps);
           const box = el('div', undefined, 'bars');
           box.style.setProperty('--m', String((0.78 * 30) / max));
-          box.append(bar('2.5D', a.fps, max, '', 0), bar('3D', b.fps, max, 'accent', 0), el('span', undefined, 'goal'));
+          const goal = el('span', undefined, 'goal');
+          goal.append(el('span', 'meta: 30'));
+          box.append(bar('2.5D', a.fps, max, '', 0), bar('3D', b.fps, max, 'accent', 0), goal);
           const passed = b.fps >= 30,
             loss = Math.round(100 * (1 - b.fps / a.fps));
           const v = el(
@@ -1121,13 +1127,10 @@
             const l = c.insertRow();
             l.append(el('td', n), el('td', x), el('td', y));
           }
-          const name = el('div', 'meta: 30', 'goal-name');
-          name.style.setProperty('--m', String((0.78 * 30) / max));
           R.replaceChildren(
             v,
             el('h3', 'Quadros por segundo na luta'),
             box,
-            name,
             T,
             el(
               'p',

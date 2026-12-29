@@ -122,6 +122,9 @@
   chat lê), o custo de cada etapa e a recomendação. A luta roda inteira dentro do navegador: o servidor do jogo
   (`Realm`, `Session`, `Tuning`) empacotado num trabalhador, com os personagens na memória e um `WebSocket` de mentira.
   Nada do `src/server` mudou. Serve para mostrar qualquer pedaço do jogo por um link, sem instalar nada.
+  **O claude.ai só entrega os tipos de arquivo que conhece:** o `.tmj` dos mapas dava erro 415 e a luta não abria (visto
+  só no visor que imita o claude.ai, a skill `artifact-emulator`; no servidor de teste passava). Os mapas vão como
+  `.tmj.json`, e o `serve.mjs` agora recusa igual. Antes de mandar um link com o jogo, conferir sempre nesse visor.
 - **Como ver:** `#3d` no endereço, na Toca; o selo no alto troca 3D e 2.5D no mesmo lugar e gira a câmera (`[`, `]` e
   `\`). `?fps` mostra o custo de cada quadro ("Cuca … ms"). `?cuca=cartaz`: a Cuca em quadro, como antes da etapa 3.
   `PD.view.stats3d().bichos`: triângulos, cascos e o tempo dela. Se a gravação der erro, ou não entender alguma coisa do

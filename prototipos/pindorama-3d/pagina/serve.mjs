@@ -5,12 +5,12 @@ import http from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 
 const root = resolve(process.argv[2] ?? '.');
+// (o que não está aqui o claude.ai recusa, com o mesmo erro 415: foi assim com o .tmj dos mapas)
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.json': 'application/json',
-  '.tmj': 'application/json',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
@@ -39,7 +39,11 @@ http
       response.writeHead(404);
       return response.end();
     }
-    const type = TYPES[extname(file)] ?? 'application/octet-stream';
+    const type = TYPES[extname(file)];
+    if (!type) {
+      response.writeHead(415);
+      return response.end();
+    }
     response.writeHead(200, { 'content-type': type, 'content-security-policy': POLICY, 'cache-control': 'no-store' });
     createReadStream(file).pipe(response);
   })

@@ -115,8 +115,9 @@ aparelho de quem abriu. O jogo inteiro roda dentro do navegador, sem servidor e 
 qualquer pedaço do jogo por um link. Nada daqui entra no jogo, e os testes do projeto não conferem esta pasta: se o
 servidor mudar, é ao montar de novo que aparece.
 - `monta.mjs <pasta fora do projeto>`: monta tudo (o jogo com caminhos relativos, o servidor de bolso e a página).
-- `serve.mjs <pasta>`: mostra a página montada com as mesmas travas do claude.ai. `prova.cjs`: prova os botões e a medida
-  com um jogo de mentira. `fotos.cjs <pasta> <cena>`: refaz as fotos (o jogo parado no mesmo instante nas duas versões).
+- `serve.mjs <pasta>`: mostra a página montada com as mesmas travas do claude.ai (tipo de arquivo que ele não conhece dá
+  415; por isso os mapas vão como `.tmj.json`). `prova.cjs`: prova os botões e a medida com um jogo de mentira.
+  `fotos.cjs <pasta> <cena>`: refaz as fotos (o jogo parado no mesmo instante nas duas versões).
 - `servidor.ts`: o servidor de bolso: o mesmo mundo, as mesmas regras e os mesmos dados do servidor de verdade (`Realm`,
   `Session`, `Tuning`) num trabalhador do navegador, com os personagens só na memória; `no/` troca os módulos do Node.
 - `bolso.js`: entra antes do jogo na página dele: o `WebSocket` de mentira, os caminhos relativos, a entrada automática, a

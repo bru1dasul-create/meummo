@@ -5,7 +5,8 @@
   const here = new URL('./', document.baseURI).href;
   const rel = (u) => (typeof u === 'string' && u[0] === '/' && u[1] !== '/' ? here + u.slice(1) : u);
   const ownFetch = window.fetch.bind(window);
-  window.fetch = (u, o) => ownFetch(rel(u), o);
+  // (os mapas do Tiled vão como .tmj.json, porque o claude.ai não entrega .tmj: monta.mjs)
+  window.fetch = (u, o) => ownFetch(typeof u === 'string' ? rel(u).replace(/\.tmj$/, '.tmj.json') : u, o);
   const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   Object.defineProperty(HTMLImageElement.prototype, 'src', {
     ...src,
@@ -93,6 +94,11 @@
     try {
       history.replaceState(null, '', location.pathname + '?fps' + location.hash);
     } catch {}
+  // o selo do 3D só com os botões: com ?fps, o texto dele (o tempo de cada parte) cobria as barras de vida no celular.
+  // Só enquanto o 3D está ligado (com os botões de girar à vista): "erro", "preparando" e "vendo o 2.5D" continuam.
+  const style = document.createElement('style');
+  style.textContent = '.teste3d-selo:has(button:first-of-type:not([style*="display: none"])) > span { display: none }';
+  document.documentElement.append(style);
   // quanto já baixou, para a página mostrar
   let got = 0,
     told = 0,
@@ -131,7 +137,7 @@
   const ready = wait('pronto');
   const texts = Promise.all(
     MAPS.map(async (f) => {
-      const r = await ownFetch(`${here}assets/${f}.tmj`);
+      const r = await fetch(`${here}assets/${f}.tmj`);
       if (!r.ok) throw new Error(`mapa ${f}: ${r.status}`);
       return [f.split('/').pop(), await r.text()];
     }),
