@@ -1,0 +1,19 @@
+// A página pronta (só a pasta cena/saida), no modo celular, com as travas do claude.ai: node cena/celular.cjs <pasta das fotos> [deitado|empe|pc] [seco]
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
+const OUT = process.argv[2], mode = process.argv[3] || 'deitado', SITE = path.join(__dirname, 'saida'), TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp' };
+const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; media-src 'self' data: blob:";
+(async () => {
+  const s = http.createServer((q, r) => { const p = decodeURIComponent(new URL(q.url, 'http://x').pathname), f = path.join(SITE, p.replace(/^\/_f\/abc\//, '/')); const file = p.endsWith('/') ? path.join(f, 'index.html') : f; if (!p.startsWith('/_f/abc/') || !fs.existsSync(file)) { console.log('404', p); r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'content-security-policy': CSP }); fs.createReadStream(file).pipe(r); });
+  await new Promise((ok) => s.listen(0, '127.0.0.1', ok)); const url = `http://127.0.0.1:${s.address().port}/_f/abc/`;
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const size = { deitado: { width: 800, height: 360 }, empe: { width: 360, height: 760 }, pc: { width: 1280, height: 720 } }[mode];
+  const c = await b.newContext({ viewport: size, deviceScaleFactor: 1, isMobile: mode !== 'pc', hasTouch: mode !== 'pc', locale: 'pt-BR' }), p = await c.newPage(), shot = (n) => p.screenshot({ path: path.join(OUT, `cel-${mode}-${n}.png`) });
+  p.on('pageerror', (e) => console.log('ERRO', e.message)); p.on('console', (m) => { if (/error|warning/.test(m.type()) && !/fonts\.g/.test(m.text())) console.log(m.type(), m.text().slice(0, 260)); });
+  await p.addInitScript(() => { window.linhas = []; window.claude = { use: async (n) => (n === 'db' ? { collection: (k) => ({ add: async (d) => { window.linhas.push([k, d]); return {}; } }) } : null) }; });
+  await p.goto(url); await p.waitForTimeout(600); await shot('0-porta'); if (process.argv[4] === 'pagina') { await p.screenshot({ path: path.join(OUT, `cel-${mode}-pagina.png`), fullPage: true }); }
+  const t0 = Date.now(); await p.click('#enter'); await p.waitForFunction(() => document.getElementById('load').hidden || !document.getElementById('over').hidden, null, { timeout: 60000 }); console.log('abriu em', ((Date.now() - t0) / 1000).toFixed(1), 's'); await p.waitForTimeout(900); await shot('1-jogo');
+  const end = Date.now() + 75000; let half = false; while (Date.now() < end) { await p.waitForTimeout(1500); const st = await p.evaluate(() => ({ dica: document.getElementById('ht').textContent, f: document.getElementById('fps').textContent, fase: jogo.M.phase, nivel: jogo.level, over: !document.getElementById('over').hidden, passeio: !!jogo.touring })); if (st.fase === 1 && !half) { half = true; await p.waitForTimeout(2500); await shot('2-gente'); } if (st.over) { console.log(JSON.stringify(st)); break; } if (Math.random() < 0.15) console.log(JSON.stringify(st)); }
+  await shot('3-fim'); console.log(JSON.stringify(await p.evaluate(() => window.linhas), null, 0).slice(0, 2600));
+  if (await p.isVisible('#o2')) { await p.click('#o2'); await p.waitForTimeout(500); await p.evaluate(() => scrollTo(0, document.getElementById('medida').offsetTop)); await p.waitForTimeout(300); await shot('4-resultado'); }
+  await b.close(); s.close();
+})().catch((e) => { console.error('FALHOU', e.message); process.exit(1); });

@@ -1517,9 +1517,17 @@ noite e dia (lendas da noite), montarias, casas de jogadores.
       no pior caso, e girando ela é inteira de todos os lados; **(3) a página de comparação,** só do dono: as mesmas
       cenas lado a lado em 2.5D e 3D, a volta da câmera, a luta jogável no navegador, o botão que mede os quadros por
       segundo no aparelho, o custo de cada etapa e a recomendação (detalhes no `ARTE.md`, "Teste 3D, etapa 3").
-      **Parada 3** (esperando a resposta do dono): "vendo a página de comparação e jogando no seu celular a luta de
-      noite na Toca, o 3D é claramente melhor que o 2.5D (mais bonito e a 30+ quadros por segundo), a ponto de valer
-      começar um jogo novo na pegada 3D?" Empate ou dúvida: fica o 2.5D.
+      **Parada 3:** "vendo a página de comparação e jogando no seu celular a luta de noite na Toca, o 3D é claramente
+      melhor que o 2.5D (mais bonito e a 30+ quadros por segundo), a ponto de valer começar um jogo novo na pegada 3D?"
+      — o dono respondeu em 30/12: **"Jogo novo em 3D"** (sem a medida no celular dele, que não chegou).
+  - **Jogo novo em 3D** (30/12): por enquanto **só o plano**, em `docs/JOGO-3D.md`, com custo, risco e tempo. Em
+    aprovação, só até a etapa 2. O 2.5D segue igual até o dono dar o "pode".
+    - [x] **[arte]** Etapa 0, o rascunho jogável (`prototipos/jogo-3d/`, fora do jogo): a rua da Budega, o parque e a
+      Cuca feitos do zero em 3D, com a página que mede os quadros por segundo sozinha. **Parada 0** (esperando o dono): o
+      celular dele faz 30 ou mais com 10 pessoas em volta, depois de 10 minutos?
+    - [ ] **[arte + estrutura]** Etapa 1, andar com os outros no servidor de verdade (só depois da Parada 0 e do "pode")
+    - [ ] **[arte + estrutura + mundo]** Etapa 2, os primeiros 15 minutos: Curupira, Xiovanna, saguis, quatis, luta e
+      classe. **Parada grande:** o dono joga os dois; se o 3D não for claramente melhor, fica o 2.5D
 - **Mundo:** São Paulo atual com o folclore (documento do ChatGPT) ou a Selva de Pedra (os 5 mapas de hoje)? A Praça
   da Sé como primeiro mapa ou como zona futura (no `DESIGN.md` ela já é o fim de jogo)?
 - ~~Qual personagem fica~~: decidido — o dono escolheu o personagem em camadas da [arte] (com animações de ataque,

@@ -1,0 +1,13 @@
+# o que os scripts refazem
+cena/pronto/
+cena/saida/
+cena/fotos/
+cena/figuras/
+heroi/anim.json
+heroi/*.png
+cuca/*.png
+cuca/*.blend*
+cuca/bruto*.glb
+pecas/mata/*
+!pecas/mata/mata.glb
+__pycache__/

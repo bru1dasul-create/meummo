@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#222}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import * as E from '/comum/estilo.js';
+// ?glb=/pecas/x.glb & anim=correr & t=0.3 & angs=0,45,90 (uma foto por ângulo, lado a lado) & cam=perto|jogo|rosto & hora=dia|tarde|noite & w=360 & h=480 & semcontorno=1 & malha=1
+const q = new URLSearchParams(location.search), W = +(q.get('w') || 360), H = +(q.get('h') || 480), angs = (q.get('angs') || '0').split(',').map(Number), times = (q.get('t') || '0').split(',').map(Number);
+const cells = q.get('t')?.includes(',') ? times.map((t) => [angs[0], t]) : angs.map((a) => [a, times[0]]);
+const canvas = document.getElementById('c'), R = E.renderer(canvas); R.setSize(W * cells.length, H); R.setScissorTest(true);
+const scene = new THREE.Scene(); E.light(scene, { hour: q.get('hora') || 'dia', shadow: 2048, area: 4 }); scene.fog = null; scene.background = new THREE.Color(q.get('fundo') || '#b9c7bd');
+const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 48).rotateX(-Math.PI / 2), E.paint({ color: 0x8f9b72 })); floor.receiveShadow = true; scene.add(floor);
+const g = await new GLTFLoader().loadAsync(q.get('glb')); const root = g.scene; scene.add(root);
+if (q.get('cru') !== '1') E.dress(root, { width: +(q.get('contorno') || 0.012) }); if (q.get('semcontorno') === '1') root.traverse((o) => { if (o.name === 'contorno') o.visible = false; });
+if (q.get('malha') === '1') root.traverse((o) => { if (o.isMesh && o.name !== 'contorno') o.material.wireframe = true; });
+const mixer = new THREE.AnimationMixer(root), clip = g.animations.find((a) => a.name === q.get('anim')) || null; if (clip) mixer.clipAction(clip).play();
+root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), top = Math.max(0.5, Math.min(size.y, 6));
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 200); let tris = 0, meshes = 0; root.traverse((o) => { if (o.isMesh && o.name !== 'contorno') { meshes++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
+cells.forEach(([a, t], i) => {
+  if (clip) mixer.setTime(t); root.updateMatrixWorld(true);
+  const mode = q.get('cam') || 'perto', r = THREE.MathUtils.degToRad(a);
+  if (mode === 'jogo') { cam.fov = 45; E.gameCamera(cam, new THREE.Vector3(), { yaw: a, distance: +(q.get('dist') || 8) }); }
+  else { const focusY = mode === 'rosto' ? top * +(q.get('alto') || 0.88) : top * 0.5, d = mode === 'rosto' ? top * 0.75 : top * 2.35 * Math.max(1, (0.62 * H) / W), up = mode === 'rosto' ? 0.05 : 0.18; cam.fov = 30; cam.position.set(Math.sin(r) * d, focusY + d * up, Math.cos(r) * d); cam.lookAt(0, focusY, 0); }
+  cam.updateProjectionMatrix(); R.setViewport(i * W, 0, W, H); R.setScissor(i * W, 0, W, H); R.render(scene, cam);
+});
+window.info = { tris, meshes, altura: +size.y.toFixed(3), largura: +size.x.toFixed(3), fundura: +size.z.toFixed(3), anims: g.animations.map((a) => [a.name, +a.duration.toFixed(2)]), chamadas: R.info.render.calls }; window.pronto = true;
+</script>

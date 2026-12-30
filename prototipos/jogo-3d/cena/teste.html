@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<script>
+const real = window.fetch.bind(window); window.fetch = (r, o) => { const u = new URL(r.url ?? r, location.href); return u.pathname === '/dados/mapa.json' ? real('/jogo/public/assets/maps-iso/capao.tmj') : real(r, o); };
+const stub = new URLSearchParams(location.search).has('stub');
+document.write(`<script type="importmap">${JSON.stringify({ imports: { three: '/three/build/three.module.js', 'three/addons/': '/three/examples/jsm/', ...(stub ? { '/cenario/cidade.js': '/cena/stub/cidade.js', '/cenario/mata.js': '/cena/stub/mata.js' } : {}) } })}<\/script>`);
+window.avisos = []; window.aoAvisar = (k, d) => { avisos.push([k, d]); if (k === 'erro') console.error(d); };
+</script>
+<div id="aqui"></div>
+<script type="module">
+document.getElementById('aqui').innerHTML = await (await fetch('/cena/interface.html')).text(); await import('/cena/jogo.js');
+</script>

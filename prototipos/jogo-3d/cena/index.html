@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Rascunho do jogo em 3D</title>
+<meta name="claude:search" content="Rascunho jogável de um jogo em 3D no navegador, com cara de quadrinho: uma rua de São Paulo tomada pela mata, um parque e a Cuca mexendo o caldeirão. A pessoa anda, gira a câmera e atira com o arco no celular ou no computador. A página mede sozinha os quadros por segundo do aparelho e mostra o plano do jogo em etapas.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" id="letras" media="print" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:dark;--night:#0f2b2e;--teal:#17494a;--cream:#f7e9cb;--ink:#2a1746;--broth:#b9ee52;--sun:#ffb45c;--light:#effaf3;--soft:#b9d6cd}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--night);color:var(--light);font:400 17px/1.55 Figtree,system-ui,-apple-system,'Segoe UI',sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+h1,h2{font-family:Caprasimo,Georgia,'Times New Roman',serif;font-weight:400;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5.6vw,54px)}h2{font-size:clamp(27px,3.6vw,38px)}h3{font-size:19px;font-weight:800;margin:0;line-height:1.25}
+p{margin:0;max-width:64ch}img{display:block;max-width:100%}b{font-weight:800}
+.band{padding-block:clamp(36px,5vw,68px);padding-left:max(5vw,18px,env(safe-area-inset-left,0px));padding-right:max(5vw,18px,env(safe-area-inset-right,0px))}
+.inner{max-width:1180px;margin-inline:auto;display:grid;gap:22px}
+.small{font-size:15px;color:var(--soft)}.cream{background:var(--cream);color:var(--ink)}.cream .small{color:#5d4a78}.teal{background:var(--teal)}
+button{font:inherit;font-weight:800;min-height:48px;padding:10px 22px;border-radius:12px;border:2px solid var(--broth);background:var(--broth);color:#1d2b05;cursor:pointer;touch-action:manipulation}
+button.ghost{background:transparent;color:var(--broth)}.cream button.ghost{border-color:var(--ink);color:var(--ink)}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+
+/* a primeira tela: a foto é a porta do jogo */
+#door{position:relative;min-height:min(92vh,760px);display:grid;align-items:end;background:#1c4a48 url(foto-budega.webp) 50% 34%/cover}
+#door::before{content:'';position:absolute;inset:0;background:linear-gradient(#0f2b2e00 30%,#0f2b2ecc 68%,#0f2b2e)}
+@media(orientation:landscape){#door{background-image:url(foto-capa.webp);background-position:100% 30%}#door::before{background:linear-gradient(#0f2b2e00 45%,#0f2b2e),linear-gradient(90deg,#0f2b2ef2 18%,#0f2b2ea8 46%,#0f2b2e00 72%)}#door p{max-width:40ch}#door h1{max-width:19ch}}
+#door .inner{position:relative;width:100%;gap:16px}#door button{font-size:19px;min-height:56px;padding-inline:30px}
+
+/* o resultado da medida */
+.marks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.marks div{border-top:3px solid var(--broth);padding-top:12px}.marks strong{display:block;font:400 clamp(44px,9vw,76px)/1 Caprasimo,Georgia,serif;color:var(--broth)}
+.marks[hidden]{display:none}.marks .warn{border-color:var(--sun)}.marks .warn strong{color:var(--sun)}
+
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}figure{margin:0;display:grid;gap:8px;align-content:start}figure img{width:100%;border-radius:10px}
+
+/* as etapas */
+ol.steps{list-style:none;margin:0;padding:0;display:grid}
+.steps li{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 32px;padding-block:20px;border-top:2px solid #2a174633}
+.steps li:last-child{border-bottom:2px solid #2a174633}.steps p{font-size:16px}.steps .end{font-weight:600}
+@media(min-width:820px){.steps li{grid-template-columns:minmax(0,5fr) minmax(0,8fr)}}
+.steps .time{font-size:15px;color:#5d4a78;font-weight:600;margin-top:4px}
+ul.plain{margin:0;padding:0;list-style:none;display:grid;gap:14px}ul.plain li{padding-left:20px;position:relative;max-width:70ch}ul.plain li::before{content:'';position:absolute;left:0;top:.62em;width:9px;height:9px;border-radius:50%;background:var(--sun)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:34px}.cols>div{display:grid;gap:14px;align-content:start}
+
+/* o jogo, por cima da página */
+#palco{position:fixed;inset:0;background:#1c4a48;z-index:10;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden;font:600 15px/1.35 Figtree,system-ui,sans-serif;color:#fff}
+#palco[hidden]{display:none}#tela{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#base{position:absolute;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:2px solid #ffffff66;background:#0003;opacity:0;pointer-events:none;transition:opacity .15s}#base.on{opacity:1}
+#bola{position:absolute;left:32px;top:32px;width:48px;height:48px;border-radius:50%;background:#ffffffb0}
+.hud{position:absolute;display:flex;gap:8px;align-items:center;pointer-events:none}.hud>*{pointer-events:auto}
+#palco button{min-height:44px;padding:6px 16px;border-radius:99px;border:1px solid #ffffff40;background:#0d2426d0;color:#fff;font-weight:600}
+#top{top:max(10px,env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));justify-content:space-between}
+#fps{background:#0d2426d0;border-radius:99px;padding:8px 14px;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+#palco #fire{position:absolute;right:max(22px,env(safe-area-inset-right,0px));bottom:max(26px,env(safe-area-inset-bottom,0px));width:84px;height:84px;padding:0;border-radius:50%;background:#e2622fe0;border:3px solid #ffd9a0;font-size:16px;font-weight:800}
+#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom,0px));max-width:min(420px,58%);text-align:center;background:#0d2426d0;border-radius:14px;padding:9px 14px;pointer-events:none}
+#hint i{display:block;height:5px;border-radius:9px;background:#ffffff30;margin-top:7px;overflow:hidden}#hint i::before{content:'';display:block;height:100%;width:var(--done,0%);background:var(--broth)}
+#load,#over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;text-align:center;padding:24px;background:#0f2b2e url(foto-budega.webp) 50% 34%/cover;background-blend-mode:multiply}
+#over{background:#0f2b2ee6}#load[hidden],#over[hidden],#hint[hidden]{display:none}#over p{max-width:44ch;font-size:17px;font-weight:400}#over h2{font-size:28px}#over .row{justify-content:center}
+#bar{width:min(300px,70vw);height:10px;border-radius:9px;background:#ffffff33;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--broth)}
+.dmg{position:absolute;font:400 30px/1 Caprasimo,Georgia,serif;color:#fff3b0;text-shadow:0 2px 0 #40130a,0 0 6px #40130a;pointer-events:none;animation:up .8s ease-out forwards}@keyframes up{to{transform:translateY(-46px);opacity:0}}
+@media(max-width:600px){#top{flex-wrap:wrap}#hint{bottom:calc(max(26px,env(safe-area-inset-bottom,0px)) + 100px);max-width:84%;width:max-content}}@media(prefers-reduced-motion:reduce){.dmg{animation-duration:.01s;animation-delay:.6s}}
+</style>
+</head>
+<body>
+<header id="door" class="band"><div class="inner">
+  <h1>O jogo em 3D, para você andar nele</h1>
+  <p>É a rua da Budega e o parque do Capão, com o Birim e a Cuca feitos do zero. Se você não encostar na tela, ele passeia sozinho.</p>
+  <div class="row"><button id="enter">Entrar e andar</button><span class="small">Baixa menos de 4 MB. Fica melhor com o celular deitado.</span></div>
+</div></header>
+
+<main>
+<section class="band teal" id="medida"><div class="inner">
+  <h2 id="mt">Falta a medida do seu celular</h2>
+  <div class="marks" id="marks" hidden><div id="m1"><strong></strong>quadros por segundo andando sozinho</div><div id="m2"><strong></strong>com mais 10 pessoas em volta</div></div>
+  <p id="mp">Entre e fique uns 40 segundos. O jogo conta sozinho os quadros por segundo, primeiro com você só, depois com mais 10 pessoas correndo em volta. Se der, deixe mais 10 minutos, encostando na tela de vez em quando para ela não apagar: o aparelho esquenta e a velocidade cai. Para valer a pena seguir, preciso de 30 ou mais com gente em volta.</p>
+  <p class="small">O resultado fica guardado nesta página, para eu ler daqui: os quadros por segundo, até onde a página abriu, o modelo do navegador, o tamanho da tela e a placa de vídeo.</p>
+  <div class="row"><button id="again" class="ghost" hidden>Medir de novo</button></div>
+</div></section>
+
+<section class="band"><div class="inner">
+  <h2>A mesma rua: a arte aprovada e o 3D de hoje</h2>
+  <div class="pair"><figure><img src="arte-aprovada.webp" alt="A arte aprovada da rua da Budega: esquina ao entardecer, casas coloridas e a figueira" loading="lazy"><figcaption class="small">A arte que você aprovou, que é o alvo</figcaption></figure>
+  <figure><img src="foto-alto.webp" alt="A rua da Budega em 3D, vista do alto: o telhado da Budega, a figueira e as casas" loading="lazy"><figcaption class="small">O rascunho em 3D, foto tirada dentro dele, com a câmera no alto</figcaption></figure>
+  <figure><img src="foto-cuca.webp" alt="O Birim atira com o arco e a Cuca ergue a colher" loading="lazy"><figcaption class="small">A Cuca erguendo a colher para bater</figcaption></figure>
+  <figure><img src="foto-noite.webp" alt="A frente da Budega à noite, com as janelas acesas e a fogueira" loading="lazy"><figcaption class="small">A Budega à noite</figcaption></figure></div>
+</div></section>
+
+__PLANO__
+</main>
+
+<div id="palco" hidden>
+  <canvas id="tela"></canvas><div id="base"><div id="bola"></div></div>
+  <div class="hud" id="top"><div class="row"><button id="leave">Sair</button><button id="hour">Tarde</button></div><span id="fps">…</span></div>
+  <button id="fire">Atirar</button>
+  <div id="hint" hidden><span id="ht"></span><i id="hb"></i></div>
+  <div id="load"><b id="lt">Baixando…</b><div id="bar"><i id="bi"></i></div></div>
+  <div id="over" hidden><h2 id="ot"></h2><p id="op"></p><p id="os" class="small"></p><div class="row"><button id="o1"></button><button id="o2"></button></div></div>
+</div>
+
+<script>
+{
+const $ = (i) => document.getElementById(i); { const l = $('letras'), on = () => { l.media = 'all'; }; l.sheet ? on() : l.addEventListener('load', on); } // (a letra chega depois, sem segurar a página)
+const wait = (ms) => new Promise((r) => setTimeout(r, ms)), TOUCH = matchMedia('(pointer: coarse)').matches;
+const store = { get(k) { try { return JSON.parse(localStorage.getItem('rascunho3d-' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('rascunho3d-' + k, JSON.stringify(v)); } catch {} } };
+
+// ---- onde a medida fica guardada
+let db = null; const ready = (async () => { try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch { db = null; } return db; })();
+const device = () => ({ navegador: navigator.userAgent.slice(0, 260), tela: `${screen.width}x${screen.height} ${Math.round(devicePixelRatio * 100) / 100}x`, nucleos: navigator.hardwareConcurrency || 0, memoria: navigator.deviceMemory || 0 });
+const keep = async (drawer, data) => { const d = await Promise.race([ready, wait(45000).then(() => null)]); if (!d) return false; for (const pause of [0, 2500]) { if (pause) await wait(pause); try { await d.collection(drawer).add({ ...data, ...device(), quando: new Date().toLocaleString('pt-BR'), t: Date.now() }); return true; } catch {} } return false; };
+let reports = 0; const report = (where, text) => { if (reports++ < 5) keep('erros', { onde: where, texto: String(text).slice(0, 1400) }); };
+const t0 = performance.now(), mark = (parte, extra) => keep('visitas', { parte, segundos: +((performance.now() - t0) / 1000).toFixed(1), ...extra }); // (se a medida não vier, mostra em que ponto parou)
+mark('abriu a página');
+addEventListener('error', (e) => report('pagina', e.message + ' ' + (e.error && e.error.stack || ''))); addEventListener('unhandledrejection', (e) => report('pagina', e.reason && e.reason.stack || e.reason));
+
+// ---- o resultado na página
+const br = (n) => String(Math.round(n));
+const WEAK = (m) => /baixa|mínima/.test(m.comGente.qualidade);
+const verdict = (m) => { const f = m.comGente.fps; return f < 22 ? ['Seu celular não passou', 'Ficou bem abaixo dos 30 com gente em volta. Tento aliviar a cena uma vez. Se não der de novo, recomendo ficar no jogo de hoje.'] : f < 29 ? ['Seu celular ficou no limite', 'Ficou abaixo dos 30 com gente em volta. Tento aliviar a cena uma vez antes de você decidir.'] : WEAK(m) ? ['Passou só com a imagem mais simples', 'Chegou aos 30 com gente em volta, mas só baixando a qualidade da imagem. Dá para seguir, só que antes eu preciso aliviar a cena.'] : f >= 45 ? ['Seu celular passou com folga', 'Sobra espaço para os bichos e os efeitos da luta.'] : ['Seu celular passou', 'Está dentro do que eu preciso (30 ou mais com gente em volta). Os bichos e os efeitos vão ter de ser econômicos.']; };
+const warm = () => { const l = store.get('minutos') || [], k = l[l.length - 1]; return k ? ` Depois de ${k.minuto} minuto${k.minuto > 1 ? 's' : ''} com gente em volta: ${br(k.fps)}.` : ''; };
+const show = (m) => { if (!m || !m.comGente) return; const [t, p] = verdict(m); $('mt').textContent = t; $('mp').textContent = `${p} Qualidade usada: ${m.comGente.qualidade}.${m.travado ? ' O aparelho travou o ritmo em 30, o que é comum com a economia de bateria ligada: se for o caso, desligue e meça de novo.' : ''}${warm()}${m.guardada === false ? ' Não consegui guardar este resultado: me mande um print desta parte.' : ''}`; $('marks').hidden = false; $('m1').querySelector('strong').textContent = br(m.sozinho.fps); $('m2').querySelector('strong').textContent = br(m.comGente.fps); $('again').hidden = false; $('m2').className = m.comGente.fps < 29 || WEAK(m) ? 'warn' : ''; };
+show(store.get('medida'));
+
+// ---- o jogo pede peças pelo caminho; aqui elas vêm todas de um arquivo só
+const parts = new Map(), blobs = new Map(), real = window.fetch.bind(window), makeUrl = URL.createObjectURL.bind(URL), dropUrl = URL.revokeObjectURL.bind(URL);
+const TYPES = { glb: 'model/gltf-binary', json: 'application/json' };
+URL.createObjectURL = (b) => { const u = makeUrl(b); if (b instanceof Blob) blobs.set(u, b); return u; }; URL.revokeObjectURL = (u) => { blobs.delete(u); dropUrl(u); };
+window.fetch = (r, o) => { const url = typeof r === 'string' ? r : r.url || String(r); if (blobs.has(url)) return Promise.resolve(new Response(blobs.get(url))); let path = url; try { path = new URL(url, 'https://x').pathname; } catch {} const p = parts.get(path); return p ? Promise.resolve(new Response(p, { headers: { 'content-type': TYPES[path.split('.').pop()] || 'application/octet-stream' } })) : real(r, o); };
+const bytes = (b64) => { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
+const bar = (v, text) => { $('lt').style.visibility = $('bar').style.visibility = ''; $('bi').style.width = Math.round(v * 100) + '%'; if (text) $('lt').textContent = text; };
+async function download() {
+  const total = __BYTES__, res = await real('pecas.json'); if (!res.ok) throw new Error('pecas.json: ' + res.status); const reader = res.body && res.body.getReader ? res.body.getReader() : null; let text;
+  if (reader) { const list = []; let got = 0; for (;;) { const { done, value } = await reader.read(); if (done) break; list.push(value); got += value.length; bar(Math.min(0.5, (got / total) * 0.5)); } text = await new Blob(list).text(); } else text = await res.text();
+  const t = JSON.parse(text); for (const k in t) parts.set(k, bytes(t[k]));
+}
+
+// ---- entrar, jogar e sair
+let fallen = false, started = false, playing = false, mine = false, touched = 0, down = 0; const palco = $('palco');
+window.CHAO_PRONTO = 'pronto'; window.jogoParado = true; window.nivelInicial = store.get('nivel') || 0;
+const hint = (text, done) => { $('hint').hidden = !text; if (text) $('ht').textContent = text; $('hb').style.display = done === undefined ? 'none' : 'block'; if (done !== undefined) $('hb').style.setProperty('--done', Math.round(done * 100) + '%'); };
+const over = (title, text, a, onA, b, onB) => { $('ot').textContent = title; $('op').textContent = text; $('os').textContent = ''; $('o1').textContent = a; $('o1').onclick = () => { $('over').hidden = true; onA(); }; $('o2').hidden = !b; $('o2').textContent = b || ''; $('o2').onclick = () => { $('over').hidden = true; onB && onB(); }; $('over').hidden = false; $('lt').style.visibility = $('bar').style.visibility = 'hidden'; };
+const has3D = () => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } };
+let lamp = null; const awake = async (on) => { try { if (!on) { await lamp?.release(); lamp = null; } else if (!document.hidden) lamp = await navigator.wakeLock.request('screen'); } catch {} };
+document.addEventListener('visibilitychange', () => { if (playing && !document.hidden) awake(true); });
+const leave = () => { playing = false; awake(false); window.jogoParado = true; palco.hidden = true; document.body.style.overflow = ''; };
+const enter = async () => {
+  palco.hidden = false; playing = true; awake(true); document.body.style.overflow = 'hidden'; if (started) { window.jogoParado = false; touched = performance.now(); dispatchEvent(new Event('resize')); return; }
+  started = true; mark('apertou entrar'); try { await download(); mark('baixou'); bar(0.52, 'Montando a rua…'); await import('./jogo.js'); } catch (e) { const gl = has3D(); report(gl ? 'baixar' : 'sem 3D', e && e.stack || e); started = false; over(gl ? 'Não consegui baixar' : 'Este navegador não abriu o 3D', gl ? 'Confira a internet e tente de novo.' : 'Tente abrir este mesmo link no Chrome (ou no Safari, no iPhone), fora do aplicativo. Já ficou anotado para eu ver.', 'Tentar de novo', () => location.reload(), 'Voltar', leave); }
+};
+$('enter').onclick = enter; $('again').onclick = () => { const g = window.jogo; enter(); if (g && g.again && $('load').hidden) g.again(); }; $('leave').onclick = leave; $('fire').addEventListener('pointerdown', (e) => { e.preventDefault(); window.jogo.shoot(); }); $('fire').addEventListener('click', (e) => { if (e.detail === 0) window.jogo.shoot(); }); // (o segundo é o do teclado)
+const HOURS = ['tarde', 'noite', 'dia'], NAMES = { tarde: 'Tarde', noite: 'Noite', dia: 'Dia' };
+$('hour').onclick = () => { const g = window.jogo; if (g && !g.busy) g.setHour(HOURS[(HOURS.indexOf(g.hour) + 1) % 3]); };
+const MOVE = TOUCH ? 'Dedo esquerdo anda, dedo direito gira a câmera' : 'W, A, S, D andam; arraste o mouse para girar; espaço atira';
+
+window.aoAvisar = (kind, d) => {
+  if (kind === 'passo') bar(0.52 + d * 0.48, d >= 0.9 ? 'Preparando o desenho (demora mais na primeira vez)…' : d >= 0.7 ? 'Plantando a mata…' : 'Montando a rua…');
+  else if (kind === 'pronto') { $('load').hidden = true; window.jogoParado = !playing; hint(MOVE); touched = performance.now() - 4000; mark('entrou no jogo'); }
+  else if (kind === 'erro') { report('jogo', d); over('O 3D não abriu', 'Seu navegador não conseguiu montar a cena. O erro já ficou guardado para eu ver.', 'Tentar de novo', () => location.reload(), 'Voltar', leave); }
+  else if (kind === 'ajustando') hint(`Ajustando a imagem para o seu aparelho (qualidade ${d})…`);
+  else if (kind === 'ajustou') hint('');
+  else if (kind === 'voltou') { if (fallen) { fallen = false; $('over').hidden = true; } }
+  else if (kind === 'lento') { keep('medidas', { parte: 'lento', fps: d.fps }); over('Seu aparelho não passou', `Mesmo na imagem mais simples ele faz só ${String(d.fps).replace('.', ',')} quadros por segundo. Pode ser o navegador sem placa de vídeo: tente abrir este link no Chrome.`, 'Continuar andando', () => {}, 'Ver o plano', () => { leave(); document.getElementById('plano').scrollIntoView(); }); }
+  else if (kind === 'caiu') { fallen = true; report('memoria', `o aparelho derrubou o 3D (contexto perdido), na qualidade ${d.qualidade}`); store.set('nivel', 2); over('O aparelho derrubou o 3D', 'Costuma ser falta de memória. Já ficou anotado. Posso abrir de novo numa qualidade menor.', 'Abrir mais leve', () => location.reload(), 'Voltar', leave); }
+  else if (kind === 'agora') { $('fps').textContent = d.fps + ' quadros/s'; if (d.fase > 1) return; if (!down && !window.jogo.touring && performance.now() - touched > 6000) { mine = false; window.jogo.tour(true); } // ninguém encostou: ele passeia, para a medida sair
+    hint((d.fase ? 'Agora com 10 cópias do Birim, só para pesar. ' : '') + (mine ? 'Ande um pouco: estou medindo' : 'Medindo sozinho, encoste para assumir'), 1 - d.falta); }
+  else if (kind === 'metade') { keep('medidas', { parte: 'sozinho', ...d }); store.set('metade', d); }
+  else if (kind === 'medida') { store.set('medida', d); store.set('minutos', []); show(d); hint(''); const saved = keep('medidas', { parte: 'completa', sozinho: JSON.stringify(d.sozinho), comGente: JSON.stringify(d.comGente), fpsSozinho: d.sozinho.fps, fpsComGente: d.comGente.fps, qualidade: d.comGente.qualidade, degraus: JSON.stringify(d.degraus), travado: d.travado, placa: d.placa, telaJogo: d.tela, hora: d.hora, trancos: d.sozinho.trancos + d.comGente.trancos }); const [t, p] = verdict(d); over(t, `${br(d.sozinho.fps)} quadros por segundo andando sozinho e ${br(d.comGente.fps)} com mais 10 pessoas em volta. ${p} Se puder, deixe mais 10 minutos andando: o aparelho esquenta, a velocidade cai, e eu anoto minuto a minuto. Encoste na tela de vez em quando, para ela não apagar.`, 'Continuar andando', () => { hint(MOVE); setTimeout(() => hint(''), 4000); }, 'Ver o plano', () => { leave(); document.getElementById('plano').scrollIntoView(); });
+    const end = `Qualidade usada: ${d.comGente.qualidade}. Placa: ${d.placa}.`; $('os').textContent = 'Guardando o resultado…'; saved.then((ok) => { const m = store.get('medida'); if (m) { m.guardada = ok; store.set('medida', m); show(m); } $('os').textContent = ok ? 'Resultado guardado: eu leio daqui.' : 'Não consegui guardar o resultado: me mande um print desta tela. ' + end; }); }
+  else if (kind === 'minuto') { store.set('minutos', [...(store.get('minutos') || []), d]); show(store.get('medida')); keep('medidas', { parte: 'minuto', ...d }); if (d.minuto === 10) { hint(`10 minutos medidos: ${br(d.fps)} quadros por segundo. Pode sair quando quiser.`); setTimeout(() => hint(''), 9000); } }
+  else if (kind === 'dano') { const s = document.createElement('span'); s.className = 'dmg'; s.textContent = d.n; s.style.left = d.x - 14 + 'px'; s.style.top = d.y + 'px'; palco.append(s); setTimeout(() => s.remove(), 900); }
+  else if (kind === 'trocando') { $('hour').textContent = 'Trocando…'; } else if (kind === 'hora') $('hour').textContent = NAMES[d];
+};
+const touch = () => { mine = true; touched = performance.now(); };
+palco.addEventListener('pointerdown', () => { down++; touch(); }, true); palco.addEventListener('pointermove', () => { if (down) touch(); }, true); for (const t of ['pointerup', 'pointercancel']) palco.addEventListener(t, () => { down = Math.max(0, down - 1); touch(); }, true);
+addEventListener('keydown', (e) => { if (!playing) return; touch(); if (e.key === 'Escape') leave(); });
+}
+</script>
+</body>
+</html>

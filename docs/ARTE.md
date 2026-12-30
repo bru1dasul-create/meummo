@@ -4,25 +4,28 @@
 > num chat novo. Leia junto: `CLAUDE.md` (regras e divisão do trabalho), `docs/ROADMAP.md` (tarefas com a etiqueta
 > **[arte]**) e `docs/ARQUITETURA.md` (seção "Personagem em camadas").
 
-## AGORA (29/12) — LEIA PRIMEIRO: onde estamos e o que vem
+## AGORA (30/12) — LEIA PRIMEIRO: onde estamos e o que vem
+- **O dono respondeu a Parada 3 em 30/12: "Jogo novo em 3D".** O combinado: primeiro **só o plano**, com custo, risco e
+  tempo. O plano está em `docs/JOGO-3D.md` e o rascunho que serve de prova, em `prototipos/jogo-3d/` (leia o `LEIA-ME.md`
+  de lá). Nada do jogo de verdade antes do "pode".
+- **O que está em aprovação:** só até a etapa 2 (os primeiros 15 minutos de jogo, com luta), de 10 a 16 h de trabalho do
+  chat; aí o dono joga os dois e decide de novo. O resto não tem prazo prometido.
+- **O número que falta** é o de quadros por segundo no celular do dono. A página "Rascunho do jogo em 3D" mede sozinha
+  enquanto a pessoa anda e guarda o resultado nela mesma: `db_list`, gavetas `medidas`, `visitas` (até onde a página abriu)
+  e `erros` (link e slug na parte técnica do `JOGO-3D.md`). Vale o `fpsComGente`: 30 ou mais na qualidade média ou melhor,
+  e ainda no minuto 10, segue; abaixo, uma tentativa de aliviar; se não chegar, fica o 2.5D. Com `travado: true`, o
+  aparelho segurou em 30 (economia de bateria): medir de novo.
+- **O que falta no rascunho** (aceito, não é defeito): ninguém sentado na fogueira, sem limo debaixo das janelas, os 10 da
+  medida são cópias do Birim (218 mil triângulos, acima do teto: falta um boneco simples para longe) e o traço tem um
+  terço do da arte aprovada. A cor da pele do Birim é a aprovada: não mexer sem perguntar.
+- **Combinado que segue valendo:** nada de gastar sem dizer o custo antes e receber o "pode".
 - **Teste 3D, etapa 3: pronta e na main (29/12, "Juntar na main").** O dono escolheu "Cuca em 3D" (23/12) e deu o
   "segue" da prévia (26/12), com a ordem: primeiro o desempenho no celular, depois o visual que tinha ficado para depois,
   por fim a página de comparação.
   Os três estão feitos: a Cuca 3D gasta 3,5 vezes menos por quadro que a prévia, é igual à do 2.5D na câmera de sempre
-  (0,17% de diferença no pior caso, com teste) e inteira de todos os lados (seção "Teste 3D, etapa 3" logo abaixo).
-- **O que falta é a resposta do dono à Parada 3:** "vendo a página de comparação e jogando no seu celular a luta de noite
-  na Toca, o 3D é claramente melhor que o 2.5D (mais bonito e a 30+ quadros por segundo), a ponto de valer começar um
-  jogo novo na pegada 3D?" Empate ou dúvida: fica o 2.5D. **A recomendação da [arte], escrita na página:** ficar no
-  2.5D e deixar o 3D da Toca guardado atrás do `#3d` (o ganho na câmera de sempre é pequeno, e cada bicho, lugar e golpe
-  novo passa a custar mais). O meio-termo, também na página: ligar o 3D para todos só na luta da Cuca (falta a pintura fina
-  do herói: tatuagens, cordão e a estampa da bermuda).
-- **O número que decide** é o de quadros por segundo no celular do dono: o botão "Medir neste aparelho" da página mede, o
-  resultado fica guardado lá, e o chat lê (`db_list`, gavetas `medidas` e `erros`). A página se chama "Cuca: 2.5D ou 3D"
-  e só o dono abre: https://claude.ai/artifact/Hckz5oFjvt9CcDHCAq9PTB (o `get_artifact` com o link dá o `slug` que o
-  `db_list` pede). Com `travado: true` no `m2d` e pouco `trabalho`, o navegador segurou os dois em 30 e a medida não
-  decide. O 2.5D vem sempre antes: se o 3D ficar por pouco abaixo de 30, medir de novo com o aparelho frio.
-- **Se a resposta for "fica o 2.5D":** marcar no roteiro e voltar às ideias da seção "Antes (26/11)". **Se for "3D":** só
-  planejar, em etapas pequenas; o próximo peso a tirar é o herói (24,7 mil triângulos).
+  (0,17% de diferença no pior caso, com teste) e inteira de todos os lados (seção "Teste 3D, etapa 3" logo abaixo). A
+  página de comparação ("Cuca: 2.5D ou 3D", só o dono abre) continua em
+  https://claude.ai/artifact/Hckz5oFjvt9CcDHCAq9PTB; a medida dela nunca chegou.
 - **A Parada 1** (o Birim 3D é mais bonito?) ficou sem resposta formal: o dono mandou seguir para a etapa 2.
 - **Desde 17/12 é da [arte] (escolha do dono, "a arte faz tudo"):** a pasta `prototipos/pindorama-3d/`,
   `src/client/novo/arte3d.ts`, `teste3d.ts` e a ligação do `#3d` no `engine.ts` (só no `enter()` e no `createView`).

@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Cidade em 3D</title><style>body{margin:0;background:#111;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<canvas id="c"></canvas>
+<script type="module">
+// ?x=62&z=44&yaw=20&dist=9&pitch=34&hora=tarde&w=1280&h=720 & area=x0,y0,x1,y1 & mapa=capao & boneco=1 & semcontorno=1 & dpr=1 & fov=45
+addEventListener('unhandledrejection', (e) => { console.error(e.reason?.stack || e.reason); window.pronto = true; }); addEventListener('error', () => { window.pronto = true; });
+import * as THREE from 'three'; import * as E from '/comum/estilo.js'; import { montaCidade } from './cidade.js';
+const q = new URLSearchParams(location.search), n = (k, d) => +(q.get(k) ?? d), W = n('w', 1280), H = n('h', 720), hora = q.get('hora') || 'tarde';
+const [x0, y0, x1, y1] = (q.get('area') || '28,24,80,64').split(',').map(Number);
+const R = E.renderer(document.getElementById('c'), { dpr: n('dpr', 1) }); R.setSize(W, H); const scene = new THREE.Scene(), luz = E.light(scene, { hour: hora, shadow: 1024, area: n('sombra', 16) });
+const fundo = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), E.paint({ color: 0x24402c })); fundo.position.y = -0.3; fundo.receiveShadow = true; scene.add(fundo); // (só na página: a mata em volta)
+const mapa = await (await fetch(`/jogo/public/assets/maps-iso/${q.get('mapa') || 'capao'}.tmj`)).json(), t0 = performance.now(), c = await montaCidade(scene, mapa, { x0, y0, x1, y1, hora, chao: q.get('chao') !== '0' }), ms = Math.round(performance.now() - t0);
+const f = new THREE.Vector3(n('x', 62), 0, n('z', 44)); f.y = c.alturaDoChao(f.x, f.z); luz.follow(f);
+if (q.get('boneco') !== '0') { // um boneco de medida (1,7 m), só para a escala
+  const b = new THREE.Group(), P = (g, cor, y) => { const m = new THREE.Mesh(g, E.paint({ color: cor })); m.position.y = y; m.castShadow = true; b.add(m); E.outline(m, { width: 0.012 }); }; P(new THREE.CapsuleGeometry(0.17, 0.5, 4, 10), 0x34507a, 0.42); P(new THREE.CapsuleGeometry(0.21, 0.32, 4, 10), 0xd8452e, 1.02); P(new THREE.SphereGeometry(0.17, 14, 10), 0x8a5636, 1.5); b.position.copy(f); scene.add(b); }
+if (q.get('semcontorno') === '1') c.grupo.traverse((o) => { if (o.name === 'contorno') o.visible = false; });
+const cam = new THREE.PerspectiveCamera(n('fov', 45), W / H, 0.2, 120); E.gameCamera(cam, f, { yaw: n('yaw', 0), pitch: n('pitch', 34), distance: n('dist', 9) }); c.atualiza(n('t', 0.4), f, q.get('corte') === '0' ? null : cam);
+R.info.autoReset = false; R.info.reset(); R.shadowMap.enabled = false; R.render(scene, cam); const s = { ...R.info.render }; R.shadowMap.enabled = true; scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; }); R.info.reset(); R.render(scene, cam);
+let cid = 0; c.grupo.traverse((o) => { if (o.isMesh) cid++; });
+window.info = { chamadasSemSombra: s.calls, triangulosSemSombra: s.triangles, chamadas: R.info.render.calls, triangulos: R.info.render.triangles, malhasDaCidade: cid, ms, cidade: c.info, faltam: c.faltam, daMata: c.daMata, cobertos: c.cobertos.length, luzes: c.luzes.length }; window.cidade = c; window.pronto = true;
+</script>
